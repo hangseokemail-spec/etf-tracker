@@ -20,6 +20,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,10 +58,18 @@ def f(x):
 
 
 def wise_date(code):
-    req = urllib.request.Request('https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=' + code, headers={'User-Agent': 'Mozilla/5.0'})
-    html = urllib.request.urlopen(req, timeout=30).read().decode('utf-8', 'ignore')
-    m = re.search(r'"TRD_DT":"(\d{4}-\d{2}-\d{2})"', html)
-    return m.group(1) if m else None
+    """WiseReport 기준일(안 닿으면 None — 확인만 하는 단계라 멈추지 않음)."""
+    for i in range(3):
+        try:
+            req = urllib.request.Request('https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=' + code,
+                                         headers={'User-Agent': 'Mozilla/5.0 (personal research; daily once)'})
+            html = urllib.request.urlopen(req, timeout=40).read().decode('utf-8', 'ignore')
+            m = re.search(r'"TRD_DT":"(\d{4}-\d{2}-\d{2})"', html)
+            return m.group(1) if m else None
+        except Exception:
+            time.sleep(10 * (i + 1))
+    print('WiseReport 확인 실패:', code)
+    return None
 
 
 def output(**kw):
