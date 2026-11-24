@@ -129,17 +129,17 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     <article class="card brief" id="brief"></article>
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:flex-start">
-        <div><h2>성과</h2><p class="note" style="margin:0">수정종가(분배금 반영) 원화 누적 수익률. 위 줄의 QQQ·SPY(해외), 코스피200·코스닥150(국내)과 견줘 보세요.</p></div>
+        <div><h2>성과</h2><p class="note" style="margin:0">미국 주식과 연관된 국내 상장 액티브 ETF. 수정종가(분배금 반영) 원화 누적 수익률이에요. 위 줄의 QQQ·SPY와 견줘 보세요.</p></div>
       </div>
       <div class="row" style="margin:12px 0 10px">
-        <div class="seg" id="f-region"><button data-v="해외">해외 주식형</button><button data-v="국내">국내 주식형</button><button data-v="전체">전체</button></div>
+        <div class="seg" id="f-region" hidden><button data-v="전체">전체</button></div>
         <label class="row" style="gap:6px"><span class="muted" style="font-size:13px">기간</span><select id="f-period"></select></label>
         <select id="f-beat" aria-label="벤치마크를 이긴 ETF만 보기"></select>
         <label class="note" style="margin:0"><input type="checkbox" id="f-all"> 커버드콜·재간접도 보기</label>
       </div>
       <p class="note" id="f-note"></p>
       <div class="scroll" style="max-height:720px"><table><thead><tr id="p-head"></tr></thead><tbody id="p-body"></tbody></table></div>
-      <p class="note" style="margin-top:10px">QQQ 줄 = TIGER 미국나스닥100, SPY 줄 = TIGER 미국S&amp;P500, 코스피200 = KODEX 200, 코스닥150 = KODEX 코스닥150의 원화 총수익이에요. 국내 상장 추종 ETF를 써서 환율·거래 시간을 맞췄어요. 밑줄 친 칸은 같은 기간 비교 기준을 이긴 것, ‘–’는 상장 전이라 그 기간 수익률이 없는 것. 3년·5년도 연율이 아니라 누적이에요.</p>
+      <p class="note" style="margin-top:10px">QQQ 줄 = TIGER 미국나스닥100, SPY 줄 = TIGER 미국S&amp;P500의 원화 총수익이에요. 국내 상장 추종 ETF를 써서 환율·거래 시간을 맞췄어요. 밑줄 친 칸은 같은 기간 비교 기준을 이긴 것, ‘–’는 상장 전이라 그 기간 수익률이 없는 것. 3년·5년도 연율이 아니라 누적이에요.</p>
     </div>
   </section>
 
@@ -209,7 +209,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
   </section>
 
   <details class="card" style="margin-top:18px"><summary>숫자 읽는 법</summary><ul>
-    <li>대상: 국내 상장 액티브 ETF 중 주식형(국내·해외). 채권·혼합·TDF·원자재는 뺐어요. 한국 주식 비중이 절반 넘으면 '국내', 아니면 '해외'.</li>
+    <li>대상: 국내 상장 액티브 ETF 중 미국 주식과 연관된 주식형(이름에 '미국'이 있거나 자산 중 미국 비중 40% 이상). 국내 주식만 든 것, 중국·인도·일본 등 다른 나라 위주, 채권·혼합·TDF·원자재는 뺐어요. 미국 상황을 읽기 위한 도구예요.</li>
     <li>성과: 한투 API 수정종가(분배락 반영) 기준 원화 누적 총수익. 1주·1달 등은 달력 기준 그 날짜(휴일이면 직전 거래일) 종가와 비교. ETF CHECK의 '시장가 토탈리턴'과 같은 방식이에요(1년 넘는 기간은 ETF CHECK는 연율, 여기는 누적).</li>
     <li>'이긴 ETF만 보기'를 켜면, 고른 기간에 비교 기준보다 수익률이 높은 ETF만 남고 운용사·합의·지도·매매 화면도 그 ETF들만으로 다시 계산돼요.</li>
     <li>운용사·합의·지도는 '주식' 전략 ETF의 비중 0.05% 이상 종목만 써요. 커버드콜·옵션·재간접 ETF는 운용역의 종목 선택이 잘 안 드러나서 뺐어요.</li>
@@ -227,7 +227,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
   const ACT = {NEW: '신규 편입', EXIT: '완전 편출', ADD: '확대', TRIM: '축소'};
   const PER = ['1D', '1W', '1M', '3M', 'YTD', '1Y', '3Y', '5Y'];
   const PLAB = {'1D': '1일', '1W': '1주', '1M': '1달', '3M': '3달', 'YTD': '올해', '1Y': '1년', '3Y': '3년', '5Y': '5년'};
-  const BENCH_REGION = {QQQ: '해외', SPY: '해외', '코스피200': '국내', '코스닥150': '국내'};
+  const BENCH_REGION = {QQQ: '해외', SPY: '해외'};   // 미국 상황 추적용: QQQ·SPY만
   const KEY = 'etf-tracker-pw', PREF = 'etf-tracker-view';
   let D = null, etfMap = null;
   const S = {tab: 'today', region: '해외', period: '3M', beat: '', all: false, sortP: '3M', ticker: null, house: null, etf: null, q: '', th: '', ta: ''};
@@ -337,7 +337,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     SET = new Set(D.etfs.filter((e) => inScope(e)).map((e) => e.code));
     EQSET = new Set(D.etfs.filter((e) => inScope(e) && e.strategy === '주식').map((e) => e.code));
     try { localStorage.setItem(PREF, JSON.stringify({region: S.region, period: S.period, beat: S.beat, all: S.all})); } catch (_) {}
-    const desc = `<b>${S.region === '전체' ? '국내·해외 전체' : S.region + ' 주식형'}</b>` + (S.beat ? ` · <b>${PLAB[S.period]} 기준 ${beatLabel(S.beat)} 이긴 ETF ${SET.size}개</b>` : ` · ETF ${SET.size}개`);
+    const desc = `<b>미국 관련 액티브</b>` + (S.beat ? ` · <b>${PLAB[S.period]} 기준 ${beatLabel(S.beat)} 이긴 ETF ${SET.size}개</b>` : ` · ETF ${SET.size}개`);
     $('f-note').innerHTML = (S.beat ? `${PLAB[S.period]} 동안 ${S.beat}(${pct(bret(S.beat, S.period))}%)보다 수익률이 높은 ETF만 남겼어요. ` : '') + '이 설정은 운용사·합의·지도·매매 화면에도 그대로 적용돼요.';
     $('scope').innerHTML = '보는 범위: ' + desc + (EQSET.size !== SET.size ? ` (운용사·합의 계산엔 '주식' 전략 ${EQSET.size}개)` : '') + ' ';
     $('scope').append(el('button', {class: 'linkbtn', on: {click: () => go('today')}}, '범위 바꾸기'));
@@ -398,6 +398,8 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     BRAND = new Map([...bw].map(([h, m]) => [h, [...m].sort((a, b) => b[1] - a[1])[0][0]]));
     try { Object.assign(S, JSON.parse(localStorage.getItem(PREF) || '{}')); } catch (_) {}
     if (!PER.includes(S.period)) S.period = '3M';
+    S.region = '전체';   // 대상이 모두 미국 관련이라 지역 나눔 없음
+    if (S.beat && !BENCH_REGION[S.beat]) S.beat = '';
     S.sortP = S.period;
     const asofR = (Object.values(D.perf)[0] || {}).asof;
     $('meta').textContent = `보유 기준일 ${md(D.meta.asof)} · 수익률 ${md(asofR)} 종가 · 매일 새벽 1시 총평 · 만든 시각 ${D.meta.made}`;
@@ -452,7 +454,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     const list = D.etfs.filter((e) => inScope(e)).sort((a, b) => (ret(b.code, S.sortP) ?? -1e9) - (ret(a.code, S.sortP) ?? -1e9));
     const rows = list.map((e) => {
       const tr = '';
-      const bcmp = e.region === '국내' ? (S.beat && BENCH_REGION[S.beat] === '국내' ? S.beat : '코스피200') : (S.beat && BENCH_REGION[S.beat] === '해외' ? S.beat : 'QQQ');
+      const bcmp = S.beat || 'QQQ';
       return el('tr', {class: 'click', on: {click: () => selEtf(e.code)}}, td(e.name + tr), td(shortH(e.house), 'muted'),
         ...PER.map((p) => { const v = ret(e.code, p), b = bret(bcmp, p); return td(pct(v), 'num ' + sgn(v) + (v != null && b != null && v > b ? ' win' : '')); }));
     });
@@ -511,7 +513,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     fill($('hs-chg'), fl.slice(0, 30).map((r) => el('tr', {class: 'click', on: {click: () => selTicker(r.t)}}, td(label(r.t)), td(r.b, 'num buy'), td(r.s, 'num sell'), td((r.dw > 0 ? '+' : '') + nf2.format(r.dw), 'num ' + sgn(r.dw)), td(nf1.format(r.krw / 1e8), 'num ' + sgn(r.krw)))), 5, '아직 매매 기록이 없어요.');
     $('hs-pcol').textContent = PLAB[S.period] + ' 수익률';
     const all = D.etfs.filter((e) => e.house === h.house && inScope(e, true)).sort((a, b) => b.aum - a.aum);
-    fill($('hs-etfs'), all.map((e) => { const bl = e.region === '국내' ? '코스피200' : 'QQQ'; const v = ret(e.code, S.period), b = bret(bl, S.period);
+    fill($('hs-etfs'), all.map((e) => { const bl = S.beat || 'QQQ'; const v = ret(e.code, S.period), b = bret(bl, S.period);
       return el('tr', {class: 'click', on: {click: () => selEtf(e.code)}}, td(e.name), td(e.strategy, 'muted'), td(nf0.format(e.aum), 'num'), td(pct(v), 'num ' + sgn(v) + (v != null && b != null && v > b ? ' win' : '')), td(`${bl} ${pct(b)}`, 'num muted')); }), 5);
   }
 
@@ -599,7 +601,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     const f = (l, v) => el('div', null, el('div', {class: 'fl'}, l), el('div', {class: 'fv'}, v == null || v === '' ? '—' : v));
     $('e-facts').replaceChildren(f('운용사', e.house), f('구분', `${e.region} · ${e.strategy}`), f('순자산', `${nf0.format(e.aum)}억`),
       f('구성종목', `${e.n}개`), f('총보수', e.fee == null ? '—' : `${e.fee}%`), f('상장일', e.listed), f('비교지수', e.index), f('CU', e.cu ? `${nf0.format(e.cu)}좌 (${e.cu_src})` : '—'), f('코드', e.code));
-    const bl = e.region === '국내' ? ['코스피200', '코스닥150'] : ['QQQ', 'SPY'];
+    const bl = ['QQQ', 'SPY'];
     $('e-phead').replaceChildren(el('th', null, ''), ...PER.map((p) => el('th', {class: 'num'}, PLAB[p])));
     $('e-pbody').replaceChildren(el('tr', null, td(e.name), ...PER.map((p) => td(pct(ret(e.code, p)), 'num ' + sgn(ret(e.code, p))))),
       ...bl.map((b) => el('tr', {class: 'bench'}, td(b), ...PER.map((p) => td(pct(bret(b, p)), 'num ' + sgn(bret(b, p)))))));

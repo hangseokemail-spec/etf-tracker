@@ -1,6 +1,6 @@
-"""국내 상장 주식형 액티브 ETF(국내·해외) 일일 수집기.
+"""국내 상장 '미국 주식과 연관된' 주식형 액티브 ETF 일일 수집기(미국 상황 추적용, 2026-11-25 범위 결정).
 
-  1) 네이버 ETF 전체 목록 → 이름에 '액티브', 채권·혼합·TDF·원자재 제외
+  1) 네이버 ETF 전체 목록 → 이름에 '액티브', 채권·혼합·TDF·원자재 제외, 미국 관련(이름에 '미국' 또는 미국 비중 40%↑)만
   2) ETF별 메타데이터(운용사·비교지수·순자산·국가/자산 비중) → 국내/해외 구분(한국 비중 50% 기준)
   3) ETF별 CU당 구성종목 전체(WiseReport)
   4) 해외: 한투 미국 종목 마스터로 티커 매칭·비중 추정 / 국내: 와이즈리포트 비중 그대로, 이름→종목코드
@@ -67,6 +67,17 @@ KR_EXCLUDE = re.compile(r'채권|국채|혼합|TDF|머니마켓|CD1년|CD금리|
 def is_equity_active(i):
     n = i['itemname']
     return '액티브' in n and i['etfTabCode'] in (1, 2, 4, 7) and not KR_EXCLUDE.search(n)
+
+NON_US = re.compile(r'차이나|중국|홍콩|인도|일본|베트남|유럽|대만|China|India|Japan')
+
+def us_related(name, us, cp, tab):
+    """미국 주식과 연관된 액티브 ETF인가: 이름에 '미국'이 있거나, 자산 중 미국 비중 40% 이상.
+    국가 비중 자료가 없으면 해외 주식 탭이면서 다른 나라 이름이 없는 것."""
+    if '미국' in name:
+        return True
+    if cp:
+        return (us or 0) >= 40
+    return tab in (4, 7) and not NON_US.search(name)
 
 def usdkrw():
     d = json.loads(get('https://m.stock.naver.com/front-api/marketIndex/productDetail?category=exchange&reutersCode=FX_USDKRW'))
@@ -156,6 +167,8 @@ def main():
         cp = {x['detailTypeCode']: x['weight'] for x in (d.get('countryPortfolioList') or [])}
         eq = ap_.get('EQUITY') or 0; us = cp.get('US') or 0; kr = cp.get('KR') or 0
         region = ('국내' if kr >= 50 else '해외') if cp else ('국내' if i['etfTabCode'] in (1, 2) else '해외')
+        if not us_related(n, us, cp, i['etfTabCode']):   # 미국 상황 추적용: 미국 주식과 연관된 것만(2026-11-25)
+            continue
         etfs.append(dict(code=i['itemcode'], name=n, d=d, eq=eq, us=us, kr=kr, region=region, tab=i['etfTabCode']))
     KRM = kr_master() if any(e['region'] == '국내' for e in etfs) else {}
     out_e, out_f, sec, unm = [], [], {}, collections.Counter()

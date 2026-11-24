@@ -244,7 +244,7 @@ def build_brief(D, etfs, hold, names, trades, perf):
     def r(code, p):
         return (perf.get(code) or {}).get(p)
     def beat(x, p):
-        b = bench['QQQ' if x['region'] == '해외' else '코스피200'] or {}
+        b = bench.get('QQQ') or {}
         return None if r(x['code'], p) is None or b.get(p) is None else r(x['code'], p) > b[p]
     etf_list = [dict(code=x['code'], name=x['name'], house=x['house'], region=x['region'], strategy=x['strategy'], aum_eok=x['aum'],
                      ret={p: r(x['code'], p) for p in ('1D', '1W', '1M', '3M', 'YTD', '1Y')},
@@ -298,7 +298,7 @@ def build_brief(D, etfs, hold, names, trades, perf):
     return dict(asof=D, trade_last_date=last, trade_dates=tdates[-10:], bench=bench, etfs=etf_list, houses=hs,
                 consensus=consensus, trades_last_day=agg([t for t in trades if t['d'] == last]),
                 trades_last5=agg([t for t in trades if t['d'] in last5]),
-                note='보유 기록이 쌓인 날이 짧으면 변화 해석은 조심스럽게. 수익률은 수정종가(분배 반영) 원화 누적 수익률, 벤치마크는 국내 상장 추종 ETF(QQQ=TIGER 미국나스닥100, SPY=TIGER 미국S&P500, 코스피200=KODEX 200, 코스닥150=KODEX 코스닥150).')
+                note='미국 상황 추적용: 미국 주식과 연관된 국내 상장 주식형 액티브 ETF만. 보유 기록이 쌓인 날이 짧으면 변화 해석은 조심스럽게. 수익률은 수정종가(분배 반영) 원화 누적 수익률, 벤치마크는 국내 상장 추종 ETF(QQQ=TIGER 미국나스닥100, SPY=TIGER 미국S&P500).')
 
 
 def bq_rows(D, etfs, hold, names, trades, perf):
@@ -352,6 +352,7 @@ def with_site_trades(pw, E, names, trades):
     if not H:
         return trades
     emeta = {e['etf_code']: dict(cu=f(e.get('cu_size_est')) or 0, shares=f(e.get('shares')) or 0) for e in E}
+    H = {c: h for c, h in H.items() if c in emeta}   # 지금 대상 ETF만
     site, add = hist_merge.trades(H, emeta, names)
     for k, v in add.items():
         names.setdefault(k, v)
@@ -364,7 +365,7 @@ def update_returns(k, pw, codes, today):
     store = vault.load(P('data', 'prices.json'), pw, {})
     note = ''
     if k:
-        c1 = RT.update_prices(k, sorted(set(codes) | set(RT.BENCH.values())), store, today)
+        c1 = RT.update_prices(k, sorted(set(codes) | set(RT.BENCH.values()) | {RT.CAL_CODE}), store, today)
         note = '시세 %d건 조회(수정종가)' % c1
         vault.save(P('data', 'prices.json'), store, pw)
     return RT.compute(store, codes), note

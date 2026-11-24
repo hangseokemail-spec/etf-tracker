@@ -33,11 +33,20 @@ def get(url, data=None, headers=None):
 
 
 def universe():
+    """지금 추적 대상(state.json의 ETF)이 있으면 그것, 없으면 이름으로 고른 미국 관련 액티브."""
+    try:
+        st = vault.load(os.path.join(ROOT, 'data', 'state.json'), os.environ.get('SITE_PASSWORD') or '')
+        if st and st.get('etfs'):
+            return [(e['etf_code'], e['etf_name']) for e in st['etfs']]
+    except Exception:
+        pass
     raw = get('https://finance.naver.com/api/sise/etfItemList.nhn?etfType=0&targetColumn=market_sum&sortOrder=desc').decode('cp949', 'replace')
     items = json.loads(raw)['result']['etfItemList']
     ex = re.compile(r'채권|국채|혼합|TDF|머니마켓|CD1년|CD금리|자산배분|멀티에셋|국제금|은행채|금리|TIF')
+    non_us = re.compile(r'차이나|중국|홍콩|인도|일본|베트남|유럽|대만')
     return [(i['itemcode'], i['itemname']) for i in items
-            if '액티브' in i['itemname'] and i['etfTabCode'] in (1, 2, 4, 7) and not ex.search(i['itemname'])]
+            if '액티브' in i['itemname'] and not ex.search(i['itemname'])
+            and ('미국' in i['itemname'] or (i['etfTabCode'] in (4, 7) and not non_us.search(i['itemname'])))]
 
 
 def discover(house, codes):
