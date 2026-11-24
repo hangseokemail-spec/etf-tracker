@@ -298,7 +298,7 @@ def build_brief(D, etfs, hold, names, trades, perf):
     return dict(asof=D, trade_last_date=last, trade_dates=tdates[-10:], bench=bench, etfs=etf_list, houses=hs,
                 consensus=consensus, trades_last_day=agg([t for t in trades if t['d'] == last]),
                 trades_last5=agg([t for t in trades if t['d'] in last5]),
-                note='보유 기록이 쌓인 날이 짧으면 변화 해석은 조심스럽게. 수익률은 분배금 포함 원화 기준, 벤치마크는 국내 상장 추종 ETF.')
+                note='보유 기록이 쌓인 날이 짧으면 변화 해석은 조심스럽게. 수익률은 수정종가(분배 반영) 원화 누적 수익률, 벤치마크는 국내 상장 추종 ETF(QQQ=TIGER 미국나스닥100, SPY=TIGER 미국S&P500, 코스피200=KODEX 200, 코스닥150=KODEX 코스닥150).')
 
 
 def bq_rows(D, etfs, hold, names, trades, perf):
@@ -365,8 +365,7 @@ def update_returns(k, pw, codes, today):
     note = ''
     if k:
         c1 = RT.update_prices(k, sorted(set(codes) | set(RT.BENCH.values())), store, today)
-        c2, found = RT.update_divs(k, sorted(set(codes) | set(RT.BENCH.values())), store, today)
-        note = '시세 %d건·분배 %d건 조회(분배 기록 %d개)' % (c1, c2, found)
+        note = '시세 %d건 조회(수정종가)' % c1
         vault.save(P('data', 'prices.json'), store, pw)
     return RT.compute(store, codes), note
 

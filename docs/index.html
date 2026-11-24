@@ -114,7 +114,7 @@ details{font-size:13px;color:var(--muted)}details li{margin:4px 0}summary{cursor
     <article class="card brief" id="brief"></article>
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:flex-start">
-        <div><h2>성과</h2><p class="note" style="margin:0">분배금 포함 원화 수익률. 위 줄의 QQQ·SPY(해외), 코스피200·코스닥150(국내)과 견줘 보세요.</p></div>
+        <div><h2>성과</h2><p class="note" style="margin:0">수정종가(분배금 반영) 원화 누적 수익률. 위 줄의 QQQ·SPY(해외), 코스피200·코스닥150(국내)과 견줘 보세요.</p></div>
       </div>
       <div class="row" style="margin:12px 0 10px">
         <div class="seg" id="f-region"><button data-v="해외">해외 주식형</button><button data-v="국내">국내 주식형</button><button data-v="전체">전체</button></div>
@@ -124,7 +124,7 @@ details{font-size:13px;color:var(--muted)}details li{margin:4px 0}summary{cursor
       </div>
       <p class="note" id="f-note"></p>
       <div class="scroll" style="max-height:720px"><table><thead><tr id="p-head"></tr></thead><tbody id="p-body"></tbody></table></div>
-      <p class="note" style="margin-top:10px">QQQ 줄 = TIGER 미국나스닥100, SPY 줄 = TIGER 미국S&amp;P500, 코스피200 = KODEX 200, 코스닥150 = KODEX 코스닥150의 원화 총수익이에요. 국내 상장 추종 ETF를 써서 환율·거래 시간을 맞췄어요. 밑줄 친 칸은 같은 기간 비교 기준을 이긴 것, ‘–’는 상장 전이라 그 기간 수익률이 없는 것. * 표시는 분배 기록을 못 찾아 가격 수익률로 계산한 것.</p>
+      <p class="note" style="margin-top:10px">QQQ 줄 = TIGER 미국나스닥100, SPY 줄 = TIGER 미국S&amp;P500, 코스피200 = KODEX 200, 코스닥150 = KODEX 코스닥150의 원화 총수익이에요. 국내 상장 추종 ETF를 써서 환율·거래 시간을 맞췄어요. 밑줄 친 칸은 같은 기간 비교 기준을 이긴 것, ‘–’는 상장 전이라 그 기간 수익률이 없는 것. 3년·5년도 연율이 아니라 누적이에요.</p>
     </div>
   </section>
 
@@ -195,7 +195,7 @@ details{font-size:13px;color:var(--muted)}details li{margin:4px 0}summary{cursor
 
   <details class="card" style="margin-top:18px"><summary>숫자 읽는 법</summary><ul>
     <li>대상: 국내 상장 액티브 ETF 중 주식형(국내·해외). 채권·혼합·TDF·원자재는 뺐어요. 한국 주식 비중이 절반 넘으면 '국내', 아니면 '해외'.</li>
-    <li>성과: 분배금을 분배락일에 다시 넣었다고 본 원화 총수익. 1주·1달 등은 달력 기준 그 날짜(휴일이면 직전 거래일) 종가와 비교.</li>
+    <li>성과: 한투 API 수정종가(분배락 반영) 기준 원화 누적 총수익. 1주·1달 등은 달력 기준 그 날짜(휴일이면 직전 거래일) 종가와 비교. ETF CHECK의 '시장가 토탈리턴'과 같은 방식이에요(1년 넘는 기간은 ETF CHECK는 연율, 여기는 누적).</li>
     <li>'이긴 ETF만 보기'를 켜면, 고른 기간에 비교 기준보다 수익률이 높은 ETF만 남고 운용사·합의·지도·매매 화면도 그 ETF들만으로 다시 계산돼요.</li>
     <li>운용사·합의·지도는 '주식' 전략 ETF의 비중 0.05% 이상 종목만 써요. 커버드콜·옵션·재간접 ETF는 운용역의 종목 선택이 잘 안 드러나서 뺐어요.</li>
     <li>보유액 = ETF 순자산 × 비중. 운용사 비중 = 운용사 ETF들을 순자산으로 가중 평균한 비중.</li>
@@ -416,7 +416,7 @@ details{font-size:13px;color:var(--muted)}details li{margin:4px 0}summary{cursor
       ...PER.map((p) => td(pct(bret(b, p)), 'num ' + sgn(bret(b, p))))));
     const list = D.etfs.filter((e) => inScope(e)).sort((a, b) => (ret(b.code, S.sortP) ?? -1e9) - (ret(a.code, S.sortP) ?? -1e9));
     const rows = list.map((e) => {
-      const tr = (D.perf[e.code] || {}).tr === false ? '*' : '';
+      const tr = '';
       const bcmp = e.region === '국내' ? (S.beat && BENCH_REGION[S.beat] === '국내' ? S.beat : '코스피200') : (S.beat && BENCH_REGION[S.beat] === '해외' ? S.beat : 'QQQ');
       return el('tr', {class: 'click', on: {click: () => selEtf(e.code)}}, td(e.name + tr), td(shortH(e.house), 'muted'),
         ...PER.map((p) => { const v = ret(e.code, p), b = bret(bcmp, p); return td(pct(v), 'num ' + sgn(v) + (v != null && b != null && v > b ? ' win' : '')); }));

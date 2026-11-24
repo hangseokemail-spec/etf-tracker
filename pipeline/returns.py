@@ -6,7 +6,8 @@
   SPY  ← 360750 TIGER 미국S&P500
   코스피200 ← 069500 KODEX 200
   코스닥150 ← 229200 KODEX 코스닥150
-수익률 = 분배금을 분배락일 종가에 재투자했다고 본 총수익(분배 자료가 없으면 가격 수익률).
+수익률 = 수정종가 기준 총수익. 한투 일봉의 수정주가가 이미 분배락을 반영하므로 분배금을 따로 더하지 않는다
+(ETF CHECK '시장가 토탈리턴'과 같은 값 — 2026-11-24 TIME 미국나스닥100액티브·KODEX 미국배당커버드콜액티브로 대조).
 """
 import datetime
 
@@ -141,10 +142,10 @@ def compute(store, codes):
     px, dv = store.get('px', {}), store.get('dv', {})
     res = {}
     for code in set(codes) | set(BENCH.values()):
-        s = tr_series(px.get(code, {}), dv.get(code))
+        s = tr_series(px.get(code, {}), None)   # 수정주가에 분배가 이미 들어 있음
         if s:
             r = perf(s)
             r['asof'] = s[-1][0]
-            r['tr'] = bool(dv.get(code))
+            r['tr'] = True
             res[code] = r
     return res

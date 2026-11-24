@@ -1,0 +1,21 @@
+name: 사이트 점검
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/triggers/check']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet playwright && python -m playwright install --with-deps chromium >/dev/null
+      - env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+        run: python pipeline/site_check.py
