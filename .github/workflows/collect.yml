@@ -14,8 +14,6 @@ on:
     paths: ['.github/triggers/collect']
 permissions:
   contents: write
-  pages: write
-  id-token: write
 concurrency:
   group: repo-write
   cancel-in-progress: false
@@ -46,24 +44,7 @@ jobs:
         run: |
           git config user.name "etf-tracker-bot"
           git config user.email "etf-tracker-bot@users.noreply.github.com"
-          git add data site/data.json
+          git add data docs/data.json
           git commit -q -m "수집 ${{ steps.run.outputs.date }}" || echo "바뀐 것 없음"
           git pull -q --rebase origin main
           git push -q
-  deploy:
-    needs: collect
-    if: needs.collect.outputs.updated == 'true'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: main
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v5

@@ -339,7 +339,7 @@ def main():
     vault.save(P('data', 'trades.json'), trades, pw)
     vault.save(P('data', 'series.json'), series, pw)
     bundle = build_bundle(D, E, cur, names, trades, series, note, kis_note)
-    vault.save(P('site', 'data.json'), bundle, pw)
+    vault.save(P('docs', 'data.json'), bundle, pw)
     print('기준일', D, 'ETF', len(E), '보유행', len(F), '웹앱 보유', len(bundle['hold']), '못 받은 ETF', len(failed))
     output(updated='true', date=D)
 
