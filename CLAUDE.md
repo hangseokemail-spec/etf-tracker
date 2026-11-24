@@ -135,3 +135,12 @@
   - → BigQuery 뷰 + 화면
 - 운용사 사이트와 WiseReport의 '기준일' 차이(하루) 맞추기.
 - 옛 Claude 예약 정리(4절).
+
+## 11. 밖에서 모은 자료 들여오기(우편함)
+- 깃허브 러너가 막힌 사이트(KoAct 등)는 사용자 PC 브라우저(한국 IP)에서 천천히 받는다. KoAct는 `www.samsungactive.co.kr/api/v1/product/etf-pdf/{fId}.do?gijunYMD=YYYY.MM.DD`(JSON, 휴일이면 직전 거래일을 돌려줌)를 쓰고, ETF 목록은 `/api/v1/product/etf.do?pageNo=` 의 etfs[].stkTicker·fId·listD에서 얻는다.
+- 이 사이트는 빠르면 429(접속 제한 화면)를 준다. 그러면 멈추고 15분 쉰 뒤 4초에 1건으로 이어 간다. 확인 화면을 억지로 통과하지 않는다.
+- 받은 자료는 브라우저 IndexedDB(`koact_hist`)에 쌓인다. 사용자가 허락한 경우에만 `koact_history.json`으로 다운로드 폴더에 저장하고, 기기 연결로 가져온다.
+- 들여오기 순서:
+  1. `python pipeline/inbox.py seal <파일> <이름>`으로 공개키 봉인한다(`pipeline/inbox_pub.pem`, 비밀번호 필요 없음).
+  2. `data/inbox/`에 푸시한다.
+  3. 액션 `우편함 열기`가 개인키(`data/inbox_key.json`, 사이트 비밀번호로 잠김)로 열어 `data/hist/<코드>.json`에 합치고, 매매·BigQuery·사이트를 갱신한다.
