@@ -44,7 +44,7 @@ async def main():
             await pg.click('.tab[data-tab=%s]' % tab)
             await pg.wait_for_timeout(500)
             if tab == 'house':
-                print('운용사 카드', await cnt('.hcard'))
+                print('운용사 카드', await cnt('.hcard'), await pg.eval_on_selector_all('.hcard .hn', 'e => e.map(x => x.textContent).join(", ")'))
                 if await cnt('.hcard'):
                     await pg.click('.hcard')
                     await pg.wait_for_timeout(400)
