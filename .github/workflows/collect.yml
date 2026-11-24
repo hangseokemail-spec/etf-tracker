@@ -1,8 +1,9 @@
 name: 매일 수집
 on:
   schedule:
+    - cron: '30 19 * * 1-5'   # 한국 화~토 04:30 (총평 협의체 전에)
     - cron: '46 21 * * 1-5'   # 한국 화~토 06:46
-    - cron: '46 10 * * 2-6'   # 한국 화~토 19:46
+    - cron: '46 10 * * 1-5'   # 한국 월~금 19:46
   workflow_dispatch:
     inputs:
       force:
@@ -14,23 +15,28 @@ on:
     paths: ['.github/triggers/collect']
 permissions:
   contents: write
+  id-token: write
 concurrency:
   group: repo-write
   cancel-in-progress: false
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    outputs:
-      updated: ${{ steps.run.outputs.updated }}
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install --quiet cryptography
+      - run: pip install --quiet cryptography google-cloud-bigquery
+      - id: gcp
+        uses: google-github-actions/auth@v2
+        continue-on-error: true
+        with:
+          workload_identity_provider: projects/864756867915/locations/global/workloadIdentityPools/github/providers/etf-tracker
+          service_account: etf-loader@active-etf-tracker-515711.iam.gserviceaccount.com
       - id: run
-        name: 수집·계산
+        name: 수집·계산·적재
         env:
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
@@ -46,5 +52,4 @@ jobs:
           git config user.email "etf-tracker-bot@users.noreply.github.com"
           git add data docs/data.json
           git commit -q -m "수집 ${{ steps.run.outputs.date }}" || echo "바뀐 것 없음"
-          git pull -q --rebase origin main
-          git push -q
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q && break; sleep 7; done

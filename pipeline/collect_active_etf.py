@@ -1,13 +1,11 @@
-"""국내 상장 미국 주식형 액티브 ETF 일일 수집기.
+"""국내 상장 주식형 액티브 ETF(국내·해외) 일일 수집기.
 
-하루 한 번(평일 저녁) 실행:
-  1) 네이버 ETF 전체 목록 → '액티브' ETF 후보
-  2) ETF별 메타데이터(운용사·비교지수·순자산·국가/자산 비중)
-  3) 미국 주식형 선별(이름에 '미국'·미국 기업 밸류체인, 또는 주식 중 미국 ≥50%)
-  4) ETF별 CU당 구성종목 전체(WiseReport)
-  5) 한투 미국 종목 마스터(티커·영문명·기준가)로 티커 매칭, 추정 비중 계산
-  6) CSV 저장 (BigQuery 적재용): dim_etf / fact_pdf_daily / dim_security / unmatched_names
-사용: python3 collect_us_active_etf.py --out ./data   (요청 간격 0.4~0.5초, 총 3~4분)
+  1) 네이버 ETF 전체 목록 → 이름에 '액티브', 채권·혼합·TDF·원자재 제외
+  2) ETF별 메타데이터(운용사·비교지수·순자산·국가/자산 비중) → 국내/해외 구분(한국 비중 50% 기준)
+  3) ETF별 CU당 구성종목 전체(WiseReport)
+  4) 해외: 한투 미국 종목 마스터로 티커 매칭·비중 추정 / 국내: 와이즈리포트 비중 그대로, 이름→종목코드
+  5) CSV 저장: dim_etf / fact_pdf_daily / dim_security / unmatched_names
+사용: python3 collect_active_etf.py --out ./data   (요청 간격 0.45초, 총 5~7분)
 """
 import argparse, csv, io, json, os, re, time, zipfile, collections, urllib.request
 
@@ -46,6 +44,29 @@ def us_master():
             except ValueError: price = None
             rows.append(dict(exch=f[2], ticker=f[4], kor=f[6], eng=f[7], stype=f[8], price=price))
     return rows
+
+def kr_master():
+    """국내 상장 종목 이름 → 6자리 코드 (한투 종목 마스터)"""
+    out = {}
+    for fn, tail in [('kospi_code', 228), ('kosdaq_code', 222)]:
+        z = zipfile.ZipFile(io.BytesIO(get('https://new.real.download.dws.co.kr/common/master/%s.mst.zip' % fn, enc=None)))
+        data = z.read(z.namelist()[0]).decode('cp949', errors='replace')
+        for line in data.split('\n'):
+            s = line.rstrip('\r')
+            if len(s) < tail + 22:
+                continue
+            code = s[0:9].strip()
+            for cut in (tail - 1, tail):   # 줄바꿈 포함 여부에 따라 한 글자 차이
+                nm = s[21:len(s) - cut].strip()
+                if nm and nm not in out:
+                    out[nm] = code
+    return out
+
+KR_EXCLUDE = re.compile(r'채권|국채|혼합|TDF|머니마켓|CD1년|CD금리|자산배분|멀티에셋|국제금|은행채|금리|TIF')
+
+def is_equity_active(i):
+    n = i['itemname']
+    return '액티브' in n and i['etfTabCode'] in (1, 2, 4, 7) and not KR_EXCLUDE.search(n)
 
 def usdkrw():
     d = json.loads(get('https://m.stock.naver.com/front-api/marketIndex/productDetail?category=exchange&reutersCode=FX_USDKRW'))
@@ -129,14 +150,14 @@ def main():
     etfs = []
     for i in items:
         n = i['itemname']
-        if '액티브' not in n or i['etfTabCode'] in (5, 6) or any(k in n for k in ['TDF', '멀티에셋', '국제금', '한국형']): continue
+        if not is_equity_active(i): continue
         d = analysis(i['itemcode']); time.sleep(a.sleep)
         ap_ = {x['detailTypeCode']: x['weight'] for x in (d.get('assetPortfolioList') or [])}
         cp = {x['detailTypeCode']: x['weight'] for x in (d.get('countryPortfolioList') or [])}
-        eq = ap_.get('EQUITY') or 0; us = cp.get('US') or 0
-        usname = '미국' in n or any(k in n for k in ['테슬라', '엔비디아', '구글', '마이크로소프트', '브로드컴', '팔란티어'])
-        if not (usname or (us >= 30 and eq > 0 and us / eq >= 0.5)): continue
-        etfs.append(dict(code=i['itemcode'], name=n, d=d, eq=eq, us=us))
+        eq = ap_.get('EQUITY') or 0; us = cp.get('US') or 0; kr = cp.get('KR') or 0
+        region = ('국내' if kr >= 50 else '해외') if cp else ('국내' if i['etfTabCode'] in (1, 2) else '해외')
+        etfs.append(dict(code=i['itemcode'], name=n, d=d, eq=eq, us=us, kr=kr, region=region, tab=i['etfTabCode']))
+    KRM = kr_master() if any(e['region'] == '국내' for e in etfs) else {}
     out_e, out_f, sec, unm = [], [], {}, collections.Counter()
     failed = []
     for e in etfs:
@@ -146,6 +167,17 @@ def main():
             failed.append(e['code']); continue   # 하루 빠진 ETF는 run_actions가 직전 보유를 이어 씀
         time.sleep(a.sleep)
         rows = []
+        if e['region'] == '국내':
+            for k_, x in enumerate(g):
+                nm = x['STK_NM_KOR']; code = KRM.get(nm); it = byname.get(nm)
+                kd = 'KR_ETF' if it else ('KR_STOCK' if code else ('CASH' if ('현금' in nm or '예금' in nm) else 'KR_OTHER'))
+                tk = (it['itemcode'] if it else code)
+                rows.append(dict(source_date=x['TRD_DT'], etf_code=e['code'], seq=k_ + 1, raw_name=nm, instrument=kd,
+                                 ticker=tk, exchange='KRX' if tk else None, security_name_en=None, security_name_kr=nm,
+                                 cu_qty=x['AGMT_STK_CNT'], price_usd=None, value_usd_per_cu=None, match_conf='name' if tk else None,
+                                 weight_pct=x.get('ETF_WEIGHT')))
+                if tk: sec[tk] = dict(ticker=tk, exchange='KRX', name_en='', name_kr=nm, instrument=kd, price_usd_master=None)
+            g = []
         for k_, x in enumerate(g):
             nm = x['STK_NM_KOR']; kd, mx, conf = M.match(nm); price = None
             if kd in ('STOCK', 'ETF') and mx and mx['price']: price = mx['price']
@@ -162,20 +194,20 @@ def main():
             if mx: sec[mx['ticker']] = dict(ticker=mx['ticker'], exchange=mx['exch'], name_en=mx['eng'], name_kr=mx['kor'], instrument=kd, price_usd_master=mx['price'])
         tot = sum(r['value_usd_per_cu'] or 0 for r in rows); navps = bycode[e['code']]['nav'] / fx
         implied = tot / navps if navps else 0
-        cu = next((c for c in [10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000] if c >= 0.95 * implied), None)
+        cu = next((c for c in [10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000] if c >= 0.95 * implied), None) if e['region'] == '해외' else None
         for r in rows:
             if r['value_usd_per_cu'] and cu: r['weight_pct'] = round(r['value_usd_per_cu'] / (navps * cu) * 100, 3)
         d = e['d']; n = e['name']
         etf_share = sum(r['weight_pct'] or 0 for r in rows if r['instrument'] in ('ETF', 'KR_ETF'))
-        strat = '커버드콜·옵션' if any(k in n for k in ['커버드콜', '버퍼', '목표헤지', '프리미엄']) else ('채권혼합' if '혼합' in n else ('재간접(ETF 편입)' if etf_share > 50 else '주식'))
+        strat = '커버드콜·옵션' if any(k in n for k in ['커버드콜', '버퍼', '목표헤지', '프리미엄']) else ('재간접(ETF 편입)' if etf_share > 50 else '주식')
         house = (d.get('issuerName') or '').replace('(ETF)', '').strip()
         house = {'한국투신운용': '한국투자신탁운용', '삼성액티브자산': '삼성액티브자산운용'}.get(house, house)
         out_e.append(dict(etf_code=e['code'], etf_name=n, brand=n.split()[0], house=house,
                           listed_date=d.get('listedDate') and '%s-%s-%s' % (d['listedDate'][:4], d['listedDate'][4:6], d['listedDate'][6:]),
                           base_index=d.get('etfBaseIndex'), total_fee_pct=d.get('totalFee'), total_nav_krw=krw(d.get('totalNav')),
-                          scope='미국 표방' if '미국' in n else ('미국 기업 밸류체인' if '밸류체인' in n else '글로벌 표방'), strategy=strat,
+                          scope=e['region'], region=e['region'], strategy=strat,
                           naver_us_weight_pct=e['us'], naver_equity_weight_pct=e['eq'], holdings_count=len(rows),
-                          us_stock_weight_pct=round(sum(r['weight_pct'] or 0 for r in rows if r['instrument'] == 'STOCK'), 1),
+                          us_stock_weight_pct=round(sum(r['weight_pct'] or 0 for r in rows if r['instrument'] in ('STOCK', 'KR_STOCK')), 1),
                           nav_per_share_krw=bycode[e['code']]['nav'], cu_size_est=cu, fx_usdkrw=fx,
                           source_date=rows[0]['source_date'] if rows else None))
         out_f += rows

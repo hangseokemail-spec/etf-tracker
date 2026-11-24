@@ -1,0 +1,40 @@
+name: 총평 반영
+on:
+  schedule:
+    - cron: '40 20 * * 1-5'   # 한국 화~토 05:40
+    - cron: '5 21 * * 1-5'    # 한국 화~토 06:05 (늦게 온 총평)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/triggers/publish']
+permissions:
+  contents: write
+  id-token: write
+concurrency:
+  group: repo-write
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography google-cloud-bigquery
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/864756867915/locations/global/workloadIdentityPools/github/providers/etf-tracker
+          service_account: etf-loader@active-etf-tracker-515711.iam.gserviceaccount.com
+      - name: 사이트 묶음 다시 만들기
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+        run: python pipeline/run_actions.py --publish
+      - name: 저장
+        run: |
+          git config user.name "etf-tracker-bot"
+          git config user.email "etf-tracker-bot@users.noreply.github.com"
+          git add docs/data.json
+          git commit -q -m "총평 반영" || echo "바뀐 것 없음"
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q && break; sleep 7; done

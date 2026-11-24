@@ -27,8 +27,15 @@ class KIS:
 
     def auth(self):
         body = json.dumps({'grant_type': 'client_credentials', 'appkey': self.key, 'appsecret': self.secret}).encode()
-        req = urllib.request.Request(self.base + '/oauth2/tokenP', data=body, headers={'content-type': 'application/json'})
-        self.token = json.load(urllib.request.urlopen(req, timeout=30))['access_token']
+        for attempt in range(4):   # 토큰 발급은 1분에 1번만 돼서, 막히면 1분 쉬고 다시
+            try:
+                req = urllib.request.Request(self.base + '/oauth2/tokenP', data=body, headers={'content-type': 'application/json'})
+                self.token = json.load(urllib.request.urlopen(req, timeout=30))['access_token']
+                return
+            except Exception:
+                if attempt == 3:
+                    raise
+                time.sleep(65)
 
     def get(self, path, tr_id, params, tr_cont=''):
         if not self.token:
@@ -67,6 +74,17 @@ class KIS:
     def etf_components(self, code):
         return self.get('/uapi/etfetn/v1/quotations/inquire-component-stock-price', 'FHKST121600C0',
                         {'FID_COND_MRKT_DIV_CODE': 'J', 'FID_INPUT_ISCD': code, 'FID_COND_SCR_DIV_CODE': '11216'})
+
+    def daily_chart(self, code, start, end):
+        """국내 종목(ETF 포함) 일봉 — 한 번에 100일까지. 거래일 달력을 만들 때 쓴다."""
+        return self.get('/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice', 'FHKST03010100',
+                        {'FID_COND_MRKT_DIV_CODE': 'J', 'FID_INPUT_ISCD': code, 'FID_INPUT_DATE_1': start,
+                         'FID_INPUT_DATE_2': end, 'FID_PERIOD_DIV_CODE': 'D', 'FID_ORG_ADJ_PRC': '0'})
+
+    def dividend(self, code, start, end):
+        """예탁원 배당일정(ETF 분배금 포함) — 기준일·1좌당 금액"""
+        return self.get('/uapi/domestic-stock/v1/ksdinfo/dividend', 'HHKDB669102C0',
+                        {'CTS': '', 'GB1': '0', 'F_DT': start, 'T_DT': end, 'SHT_CD': code, 'HIGH_GB': ''})
 
     # 해외 주식
     def us_daily(self, excd, symb, bymd=''):
