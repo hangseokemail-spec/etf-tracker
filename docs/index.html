@@ -215,7 +215,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     <li>운용사·합의·지도는 '주식' 전략 ETF의 비중 0.05% 이상 종목만 써요. 커버드콜·옵션·재간접 ETF는 운용역의 종목 선택이 잘 안 드러나서 뺐어요.</li>
     <li>보유액 = ETF 순자산 × 비중. 운용사 비중 = 운용사 ETF들을 순자산으로 가중 평균한 비중.</li>
     <li>매매 추정: 전 기준일과 비교한 1좌당 보유 수량 변화(설정·환매에 흔들리지 않음). 국내 종목 금액은 비중 × 순자산으로 어림한 값.</li>
-    <li>총평: 매일 아침 오퍼스 3명이 각자 읽고 맞춰 본 해석이에요. 의견이 갈리면 페이블이 정리해요. 투자 권유가 아니에요.</li></ul></details>
+    <li>총평: 매일 새벽 1시, 전날 마감 자료로 오퍼스 3명이 각자 읽고 맞춰 본 해석이에요. 의견이 갈리면 페이블이 정리해요. 투자 권유가 아니에요.</li></ul></details>
 </div>
 
 <script>
@@ -400,7 +400,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     if (!PER.includes(S.period)) S.period = '3M';
     S.sortP = S.period;
     const asofR = (Object.values(D.perf)[0] || {}).asof;
-    $('meta').textContent = `보유 기준일 ${md(D.meta.asof)} · 수익률 ${md(asofR)} 종가 · 매일 아침 6시 총평 · 만든 시각 ${D.meta.made}`;
+    $('meta').textContent = `보유 기준일 ${md(D.meta.asof)} · 수익률 ${md(asofR)} 종가 · 매일 새벽 1시 총평 · 만든 시각 ${D.meta.made}`;
     $('f-period').replaceChildren(...PER.map((p) => el('option', {value: p}, PLAB[p])));
     $('f-period').value = S.period;
     $('f-period').addEventListener('change', (e) => { S.period = S.sortP = e.target.value; recompute(); render(); });
@@ -422,7 +422,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
   function rBrief() {
     const c = D.commentary, box = $('brief');
     if (!c) {
-      box.replaceChildren(el('div', {class: 'muted', style: 'font-size:12.5px'}, '오늘의 총평'), el('h2', null, '총평은 매일 아침 6시에 올라와요'),
+      box.replaceChildren(el('div', {class: 'muted', style: 'font-size:12.5px'}, '오늘의 총평'), el('h2', null, '총평은 매일 새벽 1시에 올라와요'),
         el('p', {class: 'muted'}, '오퍼스 3명이 보유 종목의 변화와 성과를 각자 읽고 맞춰 본 해석이 이 자리에 나와요. 의견이 갈리면 페이블이 정리해요.'));
       return;
     }
