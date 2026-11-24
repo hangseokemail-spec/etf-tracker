@@ -42,7 +42,16 @@ def save(path, obj, pw):
 
 
 def load(path, pw, default=None):
+    """지금 비밀번호로 열고, 안 열리면 예전 비밀번호(SITE_PASSWORD_OLD)로 연다(비밀번호를 바꾸는 사이).
+    저장은 언제나 지금 비밀번호로 하므로, 한 번 저장되면 새 비밀번호로 바뀐다."""
     if not os.path.exists(path):
         return default
     with open(path, encoding='utf-8') as f:
-        return unseal(json.load(f), pw)
+        env = json.load(f)
+    try:
+        return unseal(env, pw)
+    except Exception:
+        old = os.environ.get('SITE_PASSWORD_OLD') or ''
+        if old and old != pw:
+            return unseal(env, old)
+        raise

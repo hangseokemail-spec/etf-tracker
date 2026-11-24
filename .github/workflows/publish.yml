@@ -29,7 +29,8 @@ jobs:
           service_account: etf-loader@active-etf-tracker-515711.iam.gserviceaccount.com
       - name: 사이트 묶음 다시 만들기
         env:
-          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD_NEW || secrets.SITE_PASSWORD }}
+          SITE_PASSWORD_OLD: ${{ secrets.SITE_PASSWORD }}
         run: python pipeline/run_actions.py --publish
       - name: 저장
         run: |
