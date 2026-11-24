@@ -39,7 +39,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        house: [TIME, ACE, KODEX, KoAct, TIGER, RISE, KIWOOM]
+        # TIGER·KoAct·RISE·KIWOOM 사이트는 깃허브 러너(해외 IP)를 막아서 뺌 (11/24 시험)
+        house: [TIME, ACE, KODEX]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -54,7 +55,7 @@ jobs:
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           PROBE: ${{ inputs.probe == true || contains(github.event.head_commit.message, '백필 시험') }}
         run: |
-          if [ "$PROBE" = "true" ]; then python pipeline/backfill.py --house ${{ matrix.house }} --calendar cal.json --probe; else python pipeline/backfill.py --house ${{ matrix.house }} --calendar cal.json --budget-min 230; fi
+          if [ "$PROBE" = "true" ]; then python pipeline/backfill.py --house ${{ matrix.house }} --calendar cal.json --probe; else python pipeline/backfill.py --house ${{ matrix.house }} --calendar cal.json --budget-min 200; fi
       - name: 저장
         if: ${{ !(inputs.probe == true || contains(github.event.head_commit.message, '백필 시험')) }}
         run: |
