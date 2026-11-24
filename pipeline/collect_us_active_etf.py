@@ -12,14 +12,14 @@
 import argparse, csv, io, json, os, re, time, zipfile, collections, urllib.request
 
 UA = {'User-Agent': 'Mozilla/5.0 (personal research; daily once)'}
-def get(url, enc='utf-8', retries=3):
+def get(url, enc='utf-8', retries=6):
     for i in range(retries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
                 b = r.read()
                 return b if enc is None else b.decode(enc, errors='replace')
         except Exception:
-            time.sleep(2 * (i + 1))
+            time.sleep(min(60, 3 * 2 ** i))   # 3, 6, 12, 24, 48초 쉬고 다시
     raise RuntimeError('fetch failed: ' + url)
 
 def etf_list():
@@ -138,8 +138,13 @@ def main():
         if not (usname or (us >= 30 and eq > 0 and us / eq >= 0.5)): continue
         etfs.append(dict(code=i['itemcode'], name=n, d=d, eq=eq, us=us))
     out_e, out_f, sec, unm = [], [], {}, collections.Counter()
+    failed = []
     for e in etfs:
-        g = holdings(e['code']); time.sleep(a.sleep)
+        try:
+            g = holdings(e['code'])
+        except RuntimeError:
+            failed.append(e['code']); continue   # 하루 빠진 ETF는 run_actions가 직전 보유를 이어 씀
+        time.sleep(a.sleep)
         rows = []
         for k_, x in enumerate(g):
             nm = x['STK_NM_KOR']; kd, mx, conf = M.match(nm); price = None
@@ -182,7 +187,9 @@ def main():
     w('dim_etf_%s.csv' % day, out_e); w('fact_pdf_daily_%s.csv' % day, out_f)
     w('dim_security_%s.csv' % day, sorted(sec.values(), key=lambda x: x['ticker']))
     w('unmatched_names_%s.csv' % day, [dict(raw_name=k, n_rows=v) for k, v in unm.most_common()])
-    print('ETF', len(out_e), '보유 행', len(out_f), '미매칭', len(unm), '기준일', day)
+    with open(os.path.join(a.out, 'failed_codes.txt'), 'w') as fh:
+        fh.write('\n'.join(failed))
+    print('ETF', len(out_e), '보유 행', len(out_f), '미매칭', len(unm), '못 받은 ETF', len(failed), '기준일', day)
 
 if __name__ == '__main__':
     main()

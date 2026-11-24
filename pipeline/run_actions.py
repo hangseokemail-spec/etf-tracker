@@ -309,6 +309,18 @@ def main():
     fx = f(E[0]['fx_usdkrw']) or 0
     EQ = {e['etf_code'] for e in E if e['strategy'] == '주식'}
     cur = positions(F, EQ)
+    fp = os.path.join(tmp, 'failed_codes.txt')
+    failed = [c for c in (open(fp).read().split() if os.path.exists(fp) else []) if c]
+    if state:   # 그날 못 받은 ETF는 직전 보유를 그대로 이어 쓴다(매매 없음)
+        for c in failed:
+            if c in state['positions'] and c not in cur:
+                cur[c] = state['positions'][c]
+        prev_e = {e['etf_code']: e for e in (state.get('etfs') or [])}
+        for c in failed:
+            if c in prev_e and c not in {e['etf_code'] for e in E}:
+                E.append(prev_e[c])
+    if len(failed) > len(E) // 3:
+        sys.exit('못 받은 ETF가 너무 많아요(%d개). 다음 회차에 다시 해요.' % len(failed))
     names = (state or {}).get('names', {})
     names.update({r['ticker']: (r['name_kr'] or r['name_en']) for r in S})
     trades = vault.load(P('data', 'trades.json'), pw, [])
@@ -323,12 +335,12 @@ def main():
     series = vault.load(P('data', 'series.json'), pw, {'dates': [], 'rows': {}})
     series = update_series(series, D, cur, E)
     vault.save(P('data', 'daily', '%s.json' % D), dict(date=D, etf=E, pdf=F, security=S, unmatched=U), pw)
-    vault.save(P('data', 'state.json'), dict(date=D, positions=cur, names=names), pw)
+    vault.save(P('data', 'state.json'), dict(date=D, positions=cur, names=names, etfs=E), pw)
     vault.save(P('data', 'trades.json'), trades, pw)
     vault.save(P('data', 'series.json'), series, pw)
     bundle = build_bundle(D, E, cur, names, trades, series, note, kis_note)
     vault.save(P('site', 'data.json'), bundle, pw)
-    print('기준일', D, 'ETF', len(E), '보유행', len(F), '웹앱 보유', len(bundle['hold']))
+    print('기준일', D, 'ETF', len(E), '보유행', len(F), '웹앱 보유', len(bundle['hold']), '못 받은 ETF', len(failed))
     output(updated='true', date=D)
 
 
