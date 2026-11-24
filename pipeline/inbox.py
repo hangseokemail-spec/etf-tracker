@@ -103,6 +103,10 @@ def open_box():
             n_etf += 1
         os.remove(p)
     print('우편함 열기: 파일 %d, ETF %d, 새 날짜 %d' % (len(files), n_etf, n_day))
+    out = os.environ.get('GITHUB_OUTPUT')
+    if out:
+        with open(out, 'a') as fh:
+            fh.write('opened=true\n')
 
 
 if __name__ == '__main__':

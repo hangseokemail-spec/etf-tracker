@@ -23,24 +23,28 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install --quiet cryptography google-cloud-bigquery
-      - name: 키 만들기(처음 한 번)·우편함 열기
+      - id: box
+        name: 키 만들기(처음 한 번)·우편함 열기
         run: |
           python pipeline/inbox.py keygen
           python pipeline/inbox.py open
       - id: gcp
+        if: steps.box.outputs.opened == 'true'
         uses: google-github-actions/auth@v2
         continue-on-error: true
         with:
           workload_identity_provider: projects/864756867915/locations/global/workloadIdentityPools/github/providers/etf-tracker
           service_account: etf-loader@active-etf-tracker-515711.iam.gserviceaccount.com
       - name: 매매 다시 계산·BigQuery·사이트
-        if: hashFiles('data/hist/**') != ''
+        if: steps.box.outputs.opened == 'true'
+        continue-on-error: true
         env:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
           KIS_ENV: ${{ secrets.KIS_ENV }}
         run: python pipeline/run_actions.py
       - name: 저장
+        if: always()
         run: |
           git config user.name "etf-tracker-bot"
           git config user.email "etf-tracker-bot@users.noreply.github.com"
