@@ -1,0 +1,32 @@
+name: 운용사 사이트 시험
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/triggers/probe-sites']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        house: [TIME, ACE, KODEX, KoAct, TIGER, RISE, KIWOOM]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography xlrd
+      - run: |
+          python - <<'PY'
+          import json, datetime
+          d = datetime.date(2024, 1, 2); out = []
+          while d <= datetime.date.today():
+              if d.weekday() < 5: out.append(d.strftime('%Y%m%d'))
+              d += datetime.timedelta(days=1)
+          json.dump(out[:-1], open('cal.json', 'w'))
+          PY
+          python pipeline/backfill.py --house ${{ matrix.house }} --calendar cal.json --probe
