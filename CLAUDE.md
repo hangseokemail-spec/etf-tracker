@@ -1,0 +1,134 @@
+# 액티브 ETF 트래커 — 인수인계 문서
+
+이 저장소를 처음 붙인 Claude가 이 문서 하나로 이어서 일할 수 있게 정리했다(2026-11-25).
+**모든 대화·보고·커밋 메시지는 한국어로만 쓴다.**
+
+## 1. 무엇을 하는 앱인가
+- 국내 상장 **주식형 액티브 ETF(국내·해외)** 172개(2026-11-23 기준)의 보유 종목과 성과를 매일 모은다.
+- 목적은 운용역(펀드매니저)들의 생각과 그 변화를 읽는 것이다. 운용사별 뷰, 운용사들의 공통점, 함께 사고파는 종목, 뷰의 변화를 본다.
+- 사용자(선생님) 지시 요약:
+  - 첫 페이지 맨 위에 **매일 아침 6시 총평**을 둔다. 변화의 의미와 큰 틀의 생각 변화를 해석한다. 오퍼스 3명 협의체가 쓰고, 의견이 갈리면 페이블이 정리한다.
+  - 그 아래 **성과표**를 둔다(1일·1주·1달·3달·올해·1년·3년·5년, QQQ·SPY 함께).
+  - 기간을 고르고 'QQQ/SPY를 이긴 ETF만'을 켜면 뒤 화면 전부가 그 ETF들만으로 계산된다("시장에 진 ETF의 변화를 트래킹 해야 할 이유는 없으니").
+  - 운용사별 뷰는 카드로 보여 준다(집중 분야 요약). 누르면 세부가 열린다.
+  - 사용자 일은 꼭 필요할 때만 부른다("너가 할 수 있는 것까지 하고 내가 해야만 하는 곳에만 불러줘").
+- 웹앱: https://hangseokemail-spec.github.io/etf-tracker/ (비밀번호 잠금)
+
+## 2. 꼭 지킬 것
+- **비밀번호·키를 대화·로그·커밋에 쓰지 않는다.** 시크릿 값 입력은 사용자가 깃허브 화면에서 직접 한다(Claude는 이름 칸만 채워 준다).
+- 공개 저장소라서 데이터는 전부 `pipeline/vault.py`로 잠가서 둔다(PBKDF2 31만 회 → AES-256-GCM, gzip JSON). 액션 로그에는 **개수만** 찍는다.
+- 한투 API는 **조회 API만** 쓴다(주문 API 금지). 개인 용도 약관이라 데이터를 공개하지 않는다.
+- 네이버·WiseReport는 낮은 빈도로만 부른다(0.45초 간격, 하루 몇 번).
+- 다음 원천은 자동 수집하지 않는다.
+  - KRX 정보데이터시스템: 약관상 자동 수집 금지.
+  - ETF CHECK: 무단 DB화 금지 고지 → 눈으로 대조만 한다.
+  - FunETF: 자동 접근을 403으로 막는다.
+  - 운용사 사이트가 막으면 우회하지 않는다.
+- `gha-creds-*.json`(구글 인증 임시 파일)은 절대 커밋하지 않는다(.gitignore에 있음).
+- 올리기 전에 `git pull --rebase`. 커밋 끝에는 대화가 정한 attribution 줄을 붙인다.
+
+## 3. 파일
+| 파일 | 하는 일 |
+|---|---|
+| `pipeline/collect_active_etf.py` | 네이버 목록에서 주식형 액티브만 고름(이름에 '액티브', 채권·혼합·TDF·원자재 제외). 한국 비중 50% 넘으면 국내. WiseReport에서 CU당 구성종목을 받음. 해외는 한투 미국 종목 마스터로 티커를 맞추고, 국내는 와이즈리포트 비중을 쓰고 이름을 6자리 코드로 바꿈 |
+| `pipeline/run_actions.py` | 매일 흐름 전체(아래 4절). `--publish`면 수집 없이 총평·수익률만 사이트에 반영 |
+| `pipeline/kis.py` | 한투 API 조회 묶음. ETF 시세(CU·상장좌수·NAV), 국내 일봉(수정종가), 해외 일봉·상세, 권리 |
+| `pipeline/returns.py` | 기간 수익률. 수정종가 누적 수익률이며 분배는 이미 반영돼 있어 따로 더하지 않음 |
+| `pipeline/hist_merge.py` | 운용사 사이트 과거 보유 → 매매 기록(src=site) |
+| `pipeline/backfill.py` · `sources.py` · `registry.py` | 운용사 사이트 날짜별 보유(PDF) 받기 |
+| `pipeline/bq.py` | BigQuery 적재·총평 조회 |
+| `pipeline/vault.py` | 잠금. 열 때 `SITE_PASSWORD`로 먼저, 안 되면 `SITE_PASSWORD_OLD`로 |
+| `pipeline/rekey.py` | 잠긴 파일 전부를 새 비밀번호로 다시 잠금 |
+| `pipeline/site_check.py` | 사이트 점검. 액션 안에서 잠금을 풀고 표 줄 수·오류만 셈 |
+| `pipeline/council_prompt.md` | 총평 협의체 지시문 사본(실제 지시문은 Claude 예약 안에 있음) |
+| `docs/index.html` | 웹앱(한 파일). `docs/data.json`이 잠긴 사이트 묶음 |
+| `data/state.json` · `trades.json` · `series.json` · `prices.json` · `daily/*.json` · `hist/*.json` | 모두 잠긴 데이터 |
+
+## 4. 자동 실행 (한국 시간)
+| 시각 | 무엇 | 어디 |
+|---|---|---|
+| 화~토 03:07 | 운용사 사이트 과거 보유 이어 받기(새 날짜 + 남은 과거) | 액션 `과거 보유 백필` (backfill.yml, 200분 한도, TIME·ACE·KODEX) |
+| 화~토 04:10 | 수집 → 매매 추정 → 수익률 → BigQuery 적재(daily_brief 포함) → 사이트 묶음 | 액션 `매일 수집` (collect.yml) |
+| 화~토 05:15 | 총평 협의체: daily_brief 읽기 → 오퍼스 3명 초안 → 합의면 합침, 아니면 페이블 조정 → commentary 표 저장 → `.github/triggers/publish` 푸시 | **Claude 예약 `trig_01RanUL2TZiZFeb5FrpppuHz`** |
+| 화~토 05:45·06:05 + 신호 | 총평을 사이트에 반영 | 액션 `총평 반영` (publish.yml) |
+| 화~토 06:46, 월~금 19:46 | 수집 다시(새 자료 없으면 수익률만) | collect.yml |
+
+- 깃허브 정기 실행은 늦거나 빠질 수 있다(11/25 04:10분 실행이 안 돌아 손으로 돌림).
+- 손으로 돌리는 법:
+  - `.github/triggers/<collect|publish|backfill|check|rekey|probe-sites>` 파일에 시각을 써서 푸시한다. collect는 푸시로 돌리면 강제 수집이다.
+  - 또는 REST로 `gh api -X POST repos/hangseokemail-spec/etf-tracker/actions/workflows/collect.yml/dispatches -f ref=main -f 'inputs[force]=false'`.
+  - 결과 확인은 `gh run list` / `gh run view <id> --log`(GraphQL은 막혀 있고 REST는 됨).
+- 옛 Claude 예약 `trig_01SE39TR1jsRkTwiuisZ7fBz`(드라이브 경유 BigQuery 옛 표 적재, 06:46·19:46)는 이제 중복이다. 끌지는 사용자 결정 대기(Claude가 끄려다 권한에서 막힘).
+
+## 5. 시크릿 (깃허브 저장소 설정 → Actions)
+- `KIS_APP_KEY`, `KIS_APP_SECRET`(실전), `KIS_ENV`(없으면 실전)
+- `SITE_PASSWORD_NEW` = 지금 사이트 비밀번호(2026-11-25 교체). `SITE_PASSWORD` = 예전 비밀번호이며 예전 파일을 여는 데만 쓴다.
+- 워크플로는 `SITE_PASSWORD: secrets.SITE_PASSWORD_NEW || secrets.SITE_PASSWORD`, `SITE_PASSWORD_OLD: secrets.SITE_PASSWORD`를 쓴다.
+- **비밀번호를 다시 바꿀 때:**
+  1. 사용자가 새 값을 `SITE_PASSWORD_NEW`에 넣는다(예전 값은 `SITE_PASSWORD`로 옮겨 두면 가장 깔끔함).
+  2. `.github/triggers/rekey`를 푸시해 다시 잠근다.
+  3. `check`로 확인한다.
+
+## 6. BigQuery
+- 프로젝트 `active-etf-tracker-515711`(번호 864756867915), 데이터세트 `etf_tracker`, 위치 US.
+- 키 없는 연결(WIF): 풀 `github`, 공급자 `etf-tracker`(조건 `assertion.repository=='hangseokemail-spec/etf-tracker'`), 서비스 계정 `etf-loader@active-etf-tracker-515711.iam.gserviceaccount.com`(bigquery.dataEditor·jobUser). **저장소 이름이 바뀌면 공급자 조건을 고쳐야 한다.**
+- 표:
+
+| 표 | 내용 |
+|---|---|
+| `etf_master` | 매일 교체 |
+| `holdings` | 날짜별 보유 비중·보유액(억) |
+| `trades` | 전체 교체. 매일 수집 추정 + 운용사 사이트 과거 |
+| `returns` | 기준일별 1D~5Y, 벤치마크는 label 칸 |
+| `daily_brief` | 협의체 재료 JSON |
+| `commentary` | 총평. date, made_at, headline, summary, body JSON배열, points JSON배열, house_focus JSON객체(키 = 운용사 전체 이름), method, notes |
+
+- 옛 표 `etf_daily`, `fact_pdf_daily`, `dim_security`, `etf_tags`, `trades_daily`는 첫날 수동 적재분이다.
+
+## 7. 데이터 원천
+- **네이버:** 목록 `finance.naver.com/api/sise/etfItemList.nhn`(cp949). 메타 `m.stock.naver.com/api/stock/{코드}/etfAnalysis`.
+- **WiseReport:** `navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=`의 `CU_data`(현재만). 운용사 사이트보다 1~2일 늦다.
+- **한투 종목 마스터:** `new.real.download.dws.co.kr/common/master/`(nas/nys/ams, kospi/kosdaq).
+- **운용사 사이트 날짜별 PDF:**
+  - TIME: `timeetf.co.kr/m11_view.php?idx=&pdfDate=YYYY-MM-DD`
+  - ACE: `papi.aceetf.co.kr/api/funds/{펀드코드}/pdf?std_dt=` (목록 `/api/funds?size=500` 의 data[].stockCd=ISIN)
+  - KODEX: `m.samsungfund.com/excel_pdf.do?fId=&gijunYMD=` (xls, 비중은 비율, 429 잘 뜸 → 2.5초 간격)
+  - KoAct: `www.samsungactive.co.kr/excel_pdf.do`
+  - TIGER: `investments.miraeasset.com/.../pdfListAjax.ajax` (ksdFund=ISIN, fixDate)
+  - RISE: `kbam.co.kr/api/products/etfs/{fund_cd}/holdings?base_dt=`
+  - KIWOOM: `kiwoometf.com/service/etf/KO02010200MAjax4` (schGubun1=코드, startDate)
+  - **TIGER·KoAct·RISE·KIWOOM은 깃허브 러너(해외 IP)를 막는다** → 지금은 TIME·ACE·KODEX만 과거를 받는다.
+  - 1Q·에셋플러스는 현재 보유만 있고, PLUS·HANARO·SOL·마이티는 날짜별 보유를 못 찾았다.
+- **수익률:** 한투 국내 일봉 수정종가.
+  - 벤치마크는 국내 상장 추종 ETF다: QQQ=133690, SPY=360750, 코스피200=069500, 코스닥150=229200.
+  - 11/24 ETF CHECK와 대조해 같음을 확인했다(TIME 미국나스닥100액티브 1주 −1.92·1달 −15.01·3달 −22.20).
+
+## 8. 계산 규칙
+- 매매 = **1좌당 보유 수량 변화**(설정·환매에 흔들리지 않음). 신규 편입·완전 편출·확대·축소. 매일 수집은 ±0.5%, 사이트 과거는 ±2% 기준.
+- CU 좌수가 바뀐 날은 공통 종목 수량비 중앙값(1±15% 밖)으로 보정한다.
+- 수량 ±30% 이상인데 비중 변화가 ±12% 미만이면 분할 의심(CA?)으로 보고 금액은 0이다.
+- 금액 = 수량 변화/CU × 상장좌수 × 가격. 국내 종목은 비중 × 순자산으로 어림한다.
+- 운용사·합의·지도·총평 재료는 '주식' 전략 ETF만 쓴다(커버드콜·옵션·재간접 제외). 비중 0.05% 이상만.
+- 운용사 비중 = 운용사 ETF들을 순자산으로 가중 평균한 비중(공통점 지도 칸의 숫자).
+
+## 9. 다른 앱에 끼워 넣기 (Seoks 증시현황판 등)
+- 같은 주소 안(hangseokemail-spec.github.io)이면 iframe으로 넣는다: `/etf-tracker/?embed=1&theme=seoks`
+  - `embed=1`: 큰 제목을 숨기고 여백을 줄인다. 화면이 바뀔 때마다 부모 창에 `{type:'etf-tracker:height', height}`를 postMessage로 보낸다. 부모는 `e.origin === location.origin`을 확인하고 iframe 높이를 맞춘다.
+  - `theme=seoks`: Seoks 남색·금색 색으로 바꾼다.
+- 잠금은 iframe 안에서 그대로 동작한다. '이 기기에서 기억하기'는 같은 출처 localStorage `etf-tracker-pw`에 저장된다.
+- 끼워 넣는 쪽은 이 저장소를 **읽기만** 하고 데이터·비밀번호를 복사하지 않는다. 수집·총평은 계속 이 저장소에서 돈다.
+
+## 10. 남은 일
+- TIGER·KoAct·RISE·KIWOOM 과거 보유: 한국 IP에서 돌려야 한다(예: 사용자 PC의 자체 실행기). 사용자와 상의.
+- KODEX 국내 액티브 fId 찾기(지금 20개 중 9개만 앎).
+- 규칙성·패턴 변화·변곡점 로직(사용자와 합의한 계획):
+  - 회전율·집중도 60일 기준선과 2σ
+  - KIS 업종으로 섹터 이동 거리
+  - CUSUM 변곡점
+  - 합의 형성·붕괴
+  - 운용사 매집→축소 반전
+  - 현금·노출 전환
+  - 매수 종목 적중률·선행성(KIS 미국 일봉), 역행
+  - → BigQuery 뷰 + 화면
+- 운용사 사이트와 WiseReport의 '기준일' 차이(하루) 맞추기.
+- 옛 Claude 예약 정리(4절).

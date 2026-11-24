@@ -80,9 +80,24 @@ details{font-size:13px;color:var(--muted)}details li{margin:4px 0}summary{cursor
 .err{color:var(--bad);font-size:13px;min-height:1em}
 .empty{padding:14px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:13.5px}
 @media print{.tabs,.btn{display:none}.sec[hidden]{display:flex!important}}
+/* 다른 앱 안에 끼워 넣을 때(?embed=1) */
+html.embed .wrap{padding:6px 4px 24px}
+html.embed header h1{display:none}
+html.embed .lock{margin:6vh auto}
+/* Seoks 증시현황판 색(?theme=seoks) */
+html.seoks{--bg:#16264a;--panel:#1c2f58;--fg:#f5f8ff;--muted:#98acd0;--line:#33508a;--acc:#f5cf6a;--acc2:#7cb7ff;--ok:#3ee0a1;--bad:#ff7b8a;--soft:#243b69;--tipbg:#203660;--shadow:0 6px 20px rgba(0,0,0,.45);--bench:#203660}
+html.seoks body{font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+html.seoks .tab[aria-selected=true]{border-bottom-color:var(--acc);color:var(--acc)}
+html.seoks .seg button[aria-pressed=true]{background:var(--acc);color:#16264a}
+html.seoks .btn{background:var(--acc);color:#16264a}
 </style>
 </head>
 <body>
+<script>
+  (() => { const q = new URLSearchParams(location.search); const r = document.documentElement;
+    if (q.get('embed') === '1') r.classList.add('embed');
+    if (q.get('theme') === 'seoks') r.classList.add('seoks'); })();
+</script>
 <div class="lock" id="lock">
   <div class="card">
     <h1>액티브 ETF 트래커</h1>
@@ -245,6 +260,18 @@ details{font-size:13px;color:var(--muted)}details li{margin:4px 0}summary{cursor
   $('forget').addEventListener('click', () => { try { localStorage.removeItem(KEY); } catch (_) {} location.reload(); });
   try { const saved = localStorage.getItem(KEY); if (saved) open(saved, true); } catch (_) {}
 
+  // ---------- 끼워 넣기: 내용 높이를 부모 창에 알림 ----------
+  const EMBED = document.documentElement.classList.contains('embed') && window.parent !== window;
+  function postHeight() {
+    if (!EMBED) return;
+    const h = Math.ceil(document.body.getBoundingClientRect().height) + 8;   // 내용 높이(창 높이에 끌려가지 않게)
+    try { window.parent.postMessage({type: 'etf-tracker:height', height: h}, '*'); } catch (_) {}
+  }
+  if (EMBED) {
+    new ResizeObserver(postHeight).observe(document.body);
+    window.addEventListener('load', postHeight);
+  }
+
   // ---------- 도우미 ----------
   const el = (tag, attrs, ...kids) => { const n = document.createElement(tag); if (attrs) for (const [k, v] of Object.entries(attrs)) { if (k === 'class') n.className = v; else if (k === 'on') for (const [ev, fn] of Object.entries(v)) n.addEventListener(ev, fn); else n.setAttribute(k, v); } for (const k of kids) if (k != null) n.append(k instanceof Node ? k : String(k)); return n; };
   const td = (t, cls) => el('td', cls ? {class: cls} : null, t);
@@ -348,9 +375,10 @@ details{font-size:13px;color:var(--muted)}details li{margin:4px 0}summary{cursor
     document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     document.querySelectorAll('.sec').forEach((s) => { if (s.parentElement.id === 'app') s.hidden = s.id !== tab; });
     $('scope').hidden = tab === 'today';
-    history.replaceState(null, '', '#' + tab);
+    history.replaceState(null, '', location.search + '#' + tab);
     render();
-    window.scrollTo({top: 0});
+    if (!EMBED) window.scrollTo({top: 0});
+    postHeight();
   }
   function render() {
     ({today: rToday, house: rHouse, consensus: rCons, map: rMap, trades: rTrades, etf: rEtf})[S.tab]();
