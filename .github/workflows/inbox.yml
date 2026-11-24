@@ -1,0 +1,49 @@
+name: 우편함 열기
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['data/inbox/**', '.github/triggers/inbox']
+permissions:
+  contents: write
+  id-token: write
+concurrency:
+  group: repo-write
+  cancel-in-progress: false
+jobs:
+  inbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SITE_PASSWORD: ${{ secrets.SITE_PASSWORD_NEW || secrets.SITE_PASSWORD }}
+      SITE_PASSWORD_OLD: ${{ secrets.SITE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography google-cloud-bigquery
+      - name: 키 만들기(처음 한 번)·우편함 열기
+        run: |
+          python pipeline/inbox.py keygen
+          python pipeline/inbox.py open
+      - id: gcp
+        uses: google-github-actions/auth@v2
+        continue-on-error: true
+        with:
+          workload_identity_provider: projects/864756867915/locations/global/workloadIdentityPools/github/providers/etf-tracker
+          service_account: etf-loader@active-etf-tracker-515711.iam.gserviceaccount.com
+      - name: 매매 다시 계산·BigQuery·사이트
+        if: hashFiles('data/hist/**') != ''
+        env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          KIS_ENV: ${{ secrets.KIS_ENV }}
+        run: python pipeline/run_actions.py
+      - name: 저장
+        run: |
+          git config user.name "etf-tracker-bot"
+          git config user.email "etf-tracker-bot@users.noreply.github.com"
+          git add -A pipeline/inbox_pub.pem data docs/data.json
+          git commit -q -m "우편함: 밖에서 모은 과거 보유 합침" || echo "바뀐 것 없음"
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q && break; sleep 7; done
