@@ -1,0 +1,34 @@
+name: 한투 API 시험
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/triggers/kis-probe']
+permissions:
+  contents: write
+concurrency:
+  group: repo-write
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 시험
+        env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          KIS_ENV: ${{ secrets.KIS_ENV }}
+        run: python pipeline/kis_probe.py
+      - name: 결과 저장
+        run: |
+          git config user.name "etf-tracker-bot"
+          git config user.email "etf-tracker-bot@users.noreply.github.com"
+          git add probe
+          git commit -q -m "한투 API 시험 결과" || echo "바뀐 것 없음"
+          git pull -q --rebase origin main
+          git push -q

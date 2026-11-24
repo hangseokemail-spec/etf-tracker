@@ -1,0 +1,69 @@
+name: 매일 수집
+on:
+  schedule:
+    - cron: '46 21 * * 1-5'   # 한국 화~토 06:46
+    - cron: '46 10 * * 2-6'   # 한국 화~토 19:46
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '새 자료가 없어도 다시 만들기'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['.github/triggers/collect']
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: repo-write
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      updated: ${{ steps.run.outputs.updated }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography
+      - id: run
+        name: 수집·계산
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          KIS_ENV: ${{ secrets.KIS_ENV }}
+          FORCE: ${{ github.event_name == 'push' || inputs.force == true }}
+        run: |
+          if [ "$FORCE" = "true" ]; then python pipeline/run_actions.py --force; else python pipeline/run_actions.py; fi
+      - name: 저장
+        if: steps.run.outputs.updated == 'true'
+        run: |
+          git config user.name "etf-tracker-bot"
+          git config user.email "etf-tracker-bot@users.noreply.github.com"
+          git add data site/data.json
+          git commit -q -m "수집 ${{ steps.run.outputs.date }}" || echo "바뀐 것 없음"
+          git pull -q --rebase origin main
+          git push -q
+  deploy:
+    needs: collect
+    if: needs.collect.outputs.updated == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>미국 주식형 액티브 ETF 트래커</title>
+<style>
+:root{--bg:#fbfaf7;--panel:#fff;--fg:#1f1e1b;--muted:#6b6862;--line:#e6e2da;--acc:#c2593b;--acc2:#2f6f8f;--ok:#2e7d4f;--bad:#b23b3b;--soft:#f3efe7;--tipbg:#fff;--shadow:0 6px 20px rgba(0,0,0,.12)}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1a18;--panel:#24231f;--fg:#ece9e3;--muted:#a19d95;--line:#3a3833;--acc:#e07a5a;--acc2:#6fb3d2;--ok:#6cc58f;--bad:#e27b7b;--soft:#2d2b27;--tipbg:#2d2b27;--shadow:0 6px 20px rgba(0,0,0,.5)}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+h1{font-family:Georgia,"Noto Serif KR",serif;font-weight:400;font-size:28px;margin:0 0 4px}
+h2{font-size:17px;margin:0 0 4px}
+.lede{color:var(--muted);margin:6px 0 0}
+.lede b{color:var(--fg);font-weight:600}
+.meta{font-size:12px;color:var(--muted);margin-top:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.kl{font-size:12px;color:var(--muted)}
+.kv{font-family:Georgia,"Noto Serif KR",serif;font-size:28px;font-variant-numeric:tabular-nums;margin-top:2px}
+.kv small{font-family:inherit;font-size:14px;color:var(--muted);margin-left:3px}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:8px 0 16px;position:sticky;top:0;background:var(--bg);z-index:5}
+.tab{appearance:none;border:0;background:none;padding:10px 14px;font:inherit;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--fg);font-weight:600}
+.sec{display:flex;flex-direction:column;gap:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.note{font-size:12.5px;color:var(--muted);margin:2px 0 10px;line-height:1.55}
+.chart{position:relative;min-height:60px}
+.chart svg{display:block;overflow:visible}
+.chart text{font-size:12px;fill:var(--fg)}
+.chart .v{fill:var(--muted);font-variant-numeric:tabular-nums}
+.chart .cell{font-size:10.5px;pointer-events:none}
+.tip{position:absolute;pointer-events:none;background:var(--tipbg);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:8px;padding:6px 9px;font-size:12px;white-space:nowrap;z-index:9}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line);padding:7px 8px;white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+td{border-bottom:1px solid var(--line);padding:7px 8px}
+.num{text-align:right}
+tr.click{cursor:pointer}
+tr.click:hover,tr.on{background:var(--soft)}
+.muted{color:var(--muted)}
+.buy{color:var(--ok);font-weight:600}.sell{color:var(--bad);font-weight:600}
+.pill{display:inline-block;padding:0 7px;border-radius:999px;border:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+.pill.hi{border-color:var(--acc);color:var(--acc)}
+select,input[type=search],input[type=password]{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.fl{font-size:12px;color:var(--muted)}.fv{font-weight:600;font-variant-numeric:tabular-nums}
+details{font-size:13px;color:var(--muted)}details li{margin:4px 0}summary{cursor:pointer;color:var(--fg)}
+.lock{max-width:420px;margin:12vh auto;padding:0 16px}
+.lock .card{display:flex;flex-direction:column;gap:12px}
+.btn{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:var(--fg);color:var(--bg);cursor:pointer}
+.btn.ghost{background:none;color:var(--muted);border:1px solid var(--line);padding:6px 10px;font-size:12px}
+.err{color:var(--bad);font-size:13px;min-height:1em}
+.empty{padding:14px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:13.5px}
+.up{color:var(--ok)}.down{color:var(--bad)}
+@media print{.tabs,.btn{display:none}.sec[hidden]{display:flex!important}}
+</style>
+</head>
+<body>
+<div class="lock" id="lock">
+  <div class="card">
+    <h1>액티브 ETF 트래커</h1>
+    <p class="note">국내 상장 미국 주식형 액티브 ETF의 보유 종목과 매매 흐름. 자료는 잠겨 있어요.</p>
+    <input type="password" id="pw" placeholder="비밀번호" autocomplete="current-password">
+    <label class="note"><input type="checkbox" id="remember" checked> 이 기기에서 기억하기</label>
+    <button class="btn" id="unlock">열기</button>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<div class="wrap" id="app" hidden>
+  <header>
+    <div class="row" style="justify-content:space-between"><h1>미국 주식형 액티브 ETF 트래커</h1><button class="btn ghost" id="forget">잠그기</button></div>
+    <p class="lede" id="lede"></p>
+    <div class="meta" id="meta"></div>
+  </header>
+  <div class="kpis">
+    <div class="card"><div class="kl">추적 ETF</div><div class="kv"><span id="k-etf">—</span><small>개</small></div></div>
+    <div class="card"><div class="kl">운용사</div><div class="kv"><span id="k-house">—</span><small>곳</small></div></div>
+    <div class="card"><div class="kl">순자산 합계</div><div class="kv"><span id="k-aum">—</span><small>조원</small></div></div>
+    <div class="card"><div class="kl">주식형 ETF가 든 미국 종목</div><div class="kv"><span id="k-stock">—</span><small>개</small></div></div>
+    <div class="card"><div class="kl">최근 30일 매매 추정</div><div class="kv"><span id="k-trades">—</span><small>건</small></div></div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab" data-tab="consensus" aria-selected="true">합의 종목</button>
+    <button class="tab" data-tab="house" aria-selected="false">운용사별 뷰</button>
+    <button class="tab" data-tab="map" aria-selected="false">공통점 지도</button>
+    <button class="tab" data-tab="etf" aria-selected="false">ETF 상세</button>
+    <button class="tab" data-tab="trades" aria-selected="false">매매·변화</button>
+  </nav>
+
+  <section class="sec" id="consensus">
+    <div class="card">
+      <h2>여러 운용사가 함께 든 종목 상위 20</h2>
+      <p class="note">막대 = 그 종목을 든 운용사 수(주식형 ETF 기준, 최대 12곳). 오른쪽 = 모든 ETF의 추정 보유액 합계. 막대를 누르면 아래에 그 종목을 든 ETF가 나와요.</p>
+      <div class="chart" id="c-chart"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>종목별 보유 현황</h2>
+        <div class="row" style="margin:6px 0 10px"><input type="search" id="c-q" placeholder="종목·티커 찾기"></div>
+        <div class="scroll" style="max-height:540px"><table><thead><tr><th>종목</th><th>티커</th><th class="num">운용사</th><th class="num">ETF</th><th class="num">보유액(억)</th><th class="num">최대 비중(%)</th></tr></thead><tbody id="c-table"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2 id="h-title">보유 ETF</h2>
+        <p class="note" id="h-houses"></p>
+        <div class="scroll" style="max-height:540px"><table><thead><tr><th>운용사</th><th>ETF</th><th class="num">비중(%)</th><th class="num">보유액(억)</th></tr></thead><tbody id="h-table"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="house" hidden>
+    <div class="row"><select id="hs-sel" aria-label="운용사 고르기"></select></div>
+    <div class="card facts" id="hs-facts"></div>
+    <div class="grid2">
+      <div class="card"><h2>이 운용사가 크게 든 종목</h2><p class="note">운용사의 주식형 ETF를 순자산으로 가중해 더한 비중. 운용사 전체의 '확신' 크기로 보면 돼요. 막대를 누르면 그 종목의 합의 현황으로 가요.</p><div class="chart" id="hs-chart"></div></div>
+      <div class="card"><h2>이 운용사만의 픽</h2><p class="note">이 운용사는 들고 있는데 다른 운용사는 1곳 이하만 든 종목.</p><div class="scroll" style="max-height:470px"><table><thead><tr><th>종목</th><th class="num">합산 비중(%)</th><th class="num">든 운용사</th><th class="num">보유액(억)</th></tr></thead><tbody id="hs-unique"></tbody></table></div></div>
+    </div>
+    <div class="card"><h2>뷰의 변화 — 합산 비중이 가장 많이 바뀐 종목</h2><p class="note" id="hs-chg-note"></p><div class="scroll" style="max-height:470px"><table><thead><tr><th>종목</th><th class="num" id="hs-chg-from">처음(%)</th><th class="num">지금(%)</th><th class="num">변화(%p)</th></tr></thead><tbody id="hs-chg"></tbody></table></div></div>
+    <div class="card"><h2>이 운용사의 ETF</h2><p class="note">행을 누르면 ETF 상세로 가요.</p><div class="scroll"><table><thead><tr><th>ETF</th><th>전략</th><th class="num">순자산(억)</th><th class="num">미국주식(%)</th><th class="num">구성종목</th><th>아이디어 신호</th></tr></thead><tbody id="hs-etfs"></tbody></table></div></div>
+  </section>
+
+  <section class="sec" id="map" hidden>
+    <div class="card"><h2>운용사 × 합의 종목 지도</h2><p class="note">가로 = 여러 운용사가 함께 든 종목 상위 20, 세로 = 운용사(주식형 순자산 순). 칸이 진할수록 그 운용사의 합산 비중이 커요. 빈칸은 안 든 종목. 칸을 누르면 그 운용사 화면으로 가요.</p><div class="scroll"><div class="chart" id="m-chart"></div></div></div>
+  </section>
+
+  <section class="sec" id="etf" hidden>
+    <div class="row"><select id="e-sel" aria-label="ETF 고르기"></select></div>
+    <div class="card facts" id="e-facts"></div>
+    <div class="empty" id="e-nohold" hidden>이 ETF는 커버드콜·채권혼합·재간접 전략이라 운용역의 종목 선택이 잘 드러나지 않아서, 보유 종목과 매매 추적에서 뺐어요.</div>
+    <div class="grid2" id="e-hold">
+      <div class="card"><h2>비중 상위 15</h2><div class="chart" id="e-chart"></div></div>
+      <div class="card"><h2>보유 미국 종목</h2><p class="note">비중 0.05% 이상. 다른 나라 종목·현금·선물은 빠져 있어요.</p><div class="scroll" style="max-height:520px"><table><thead><tr><th>종목</th><th>티커</th><th class="num">비중(%)</th><th class="num">보유액(억)</th><th class="num">든 운용사</th></tr></thead><tbody id="e-table"></tbody></table></div></div>
+    </div>
+  </section>
+
+  <section class="sec" id="trades" hidden>
+    <div class="empty" id="t-empty" hidden>아직 매매 추정이 없어요. 매일 수집이 두 번째 기준일 자료를 받으면 신규 편입·완전 편출·확대·축소가 여기에 쌓여요.</div>
+    <div class="card" id="t-weekly-card"><h2>한 주 동안 여러 운용사가 같이 움직인 종목</h2><p class="note">2곳 이상이 사거나 판 종목. 순매수 = 추정 매수액 − 매도액(억).</p><div class="scroll" style="max-height:480px"><table><thead><tr><th>주 시작</th><th>종목</th><th class="num">산 곳</th><th class="num">판 곳</th><th>산 운용사</th><th>판 운용사</th><th class="num">순매수(억)</th></tr></thead><tbody id="t-weekly"></tbody></table></div></div>
+    <div class="card" id="t-card"><h2>매매 추정</h2><p class="note">1좌당 보유 수량이 0.5% 넘게 바뀐 것만, 금액이 큰 순. 액면분할로 보이는 건은 뺐어요.</p>
+      <div class="row" style="margin-bottom:10px"><select id="t-house" aria-label="운용사로 거르기"></select><select id="t-act" aria-label="구분으로 거르기"><option value="">모든 구분</option><option value="NEW">신규 편입</option><option value="EXIT">완전 편출</option><option value="ADD">확대</option><option value="TRIM">축소</option></select></div>
+      <div class="scroll" style="max-height:560px"><table><thead><tr><th>기준일</th><th>운용사</th><th>ETF</th><th>종목</th><th>구분</th><th class="num">추정 금액(억)</th><th class="num">비중 전→후(%)</th></tr></thead><tbody id="t-table"></tbody></table></div></div>
+  </section>
+
+  <details class="card" style="margin-top:18px"><summary>숫자 읽는 법</summary><ul>
+    <li>대상: 국내 상장 액티브 ETF 중 미국 주식에 투자하는 것(이름에 '미국'·미국 기업 밸류체인, 또는 주식 중 미국 비중 50% 이상). 채권·금·TDF·멀티에셋은 뺐어요.</li>
+    <li>보유 종목: 매일 공시되는 CU(설정 단위)당 구성종목을 미국 티커에 맞춘 것. 합의·지도·운용사 뷰는 '주식' 전략 ETF의 비중 0.05% 이상 종목만 써요.</li>
+    <li>CU 좌수: 한투 API로 확인되면 그 값을, 안 되면 순자산으로 거꾸로 추정한 값을 써요(ETF 상세의 'CU 출처').</li>
+    <li>보유액 = ETF 순자산 × 비중. 합산 비중 = 운용사의 주식형 ETF를 순자산으로 가중해 더한 비중.</li>
+    <li>매매 추정: 전 기준일과 비교한 1좌당 보유 수량 변화. 설정·환매로 좌수가 바뀌어도 흔들리지 않아요. 금액 = 수량 변화 × 상장좌수 × 종가 × 환율.</li>
+    <li>아이디어 신호: 운용역의 종목 선택이 잘 드러나는 정도를 1차로 분류한 것(커버드콜·채권혼합·재간접은 '낮음').</li>
+    <li>투자 권유가 아니에요.</li></ul></details>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const nf0 = new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 0});
+  const nf1 = new Intl.NumberFormat('ko-KR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  const nf2 = new Intl.NumberFormat('ko-KR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const ACT = {NEW: '신규 편입', EXIT: '완전 편출', ADD: '확대', TRIM: '축소'};
+  const KEY = 'etf-tracker-pw';
+  let D = null;
+  const S = {tab: 'consensus', ticker: null, house: null, etf: null, q: '', th: '', ta: ''};
+
+  // ---------- 잠금 ----------
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  async function unseal(env, pw) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({name: 'PBKDF2', salt: b64(env.salt), iterations: env.iter, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+    const gz = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(env.iv)}, key, b64(env.ct));
+    const txt = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    return JSON.parse(txt);
+  }
+  async function open(pw, remember) {
+    $('err').textContent = '여는 중…';
+    try {
+      const env = await (await fetch('data.json', {cache: 'no-store'})).json();
+      D = await unseal(env, pw);
+    } catch (e) {
+      $('err').textContent = '열지 못했어요. 비밀번호를 확인해 주세요.';
+      try { localStorage.removeItem(KEY); } catch (_) {}
+      return;
+    }
+    try { if (remember) localStorage.setItem(KEY, pw); } catch (_) {}
+    $('lock').hidden = true; $('app').hidden = false;
+    init();
+  }
+  $('unlock').addEventListener('click', () => open($('pw').value, $('remember').checked));
+  $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') open($('pw').value, $('remember').checked); });
+  $('forget').addEventListener('click', () => { try { localStorage.removeItem(KEY); } catch (_) {} location.reload(); });
+  try { const saved = localStorage.getItem(KEY); if (saved) open(saved, true); } catch (_) {}
+
+  // ---------- 도우미 ----------
+  const el = (tag, attrs, ...kids) => { const n = document.createElement(tag); if (attrs) for (const [k, v] of Object.entries(attrs)) { if (k === 'class') n.className = v; else if (k === 'on') for (const [ev, fn] of Object.entries(v)) n.addEventListener(ev, fn); else n.setAttribute(k, v); } for (const k of kids) if (k != null) n.append(k instanceof Node ? k : String(k)); return n; };
+  const td = (t, cls) => el('td', cls ? {class: cls} : null, t);
+  const svgEl = (tag, attrs) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v); return n; };
+  const nm = (t) => (D.names[t] || t);
+  const shortH = (h) => h.replace(/(투자신탁운용|투자자산운용|자산운용)$/, '');
+  const fill = (tb, rows, cols, msg) => { tb.replaceChildren(...(rows.length ? rows : [el('tr', null, el('td', {colspan: cols, class: 'muted'}, msg || '없어요.'))])); };
+  const md = (d) => d ? `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일` : '—';
+  function tipper(box) {
+    const tip = el('div', {class: 'tip'}); tip.hidden = true; box.append(tip);
+    return {
+      show(e, text) { tip.textContent = text; tip.hidden = false; const r = box.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; tip.style.top = (y + 14) + 'px'; tip.style.left = Math.max(0, Math.min(x + 12, r.width - tip.offsetWidth - 4)) + 'px'; },
+      hide() { tip.hidden = true; },
+    };
+  }
+  function bars(box, rows, o) {
+    box.replaceChildren();
+    if (!rows.length) { box.append(el('div', {class: 'empty'}, o.empty || '보여 줄 종목이 없어요.')); return; }
+    const W = Math.max(280, box.clientWidth || 600), rh = 22, gap = 6, H = rows.length * (rh + gap);
+    const svg = svgEl('svg', {width: '100%', height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.aria});
+    box.append(svg);
+    const tip = tipper(box);
+    const labels = rows.map((r, i) => { const t = svgEl('text', {y: i * (rh + gap) + rh / 2, dy: '0.35em', 'text-anchor': 'end'}); t.textContent = o.label(r); svg.append(t); return t; });
+    let lw = Math.max(...labels.map((t) => t.getComputedTextLength()));
+    const maxL = Math.round(W * 0.42);
+    if (lw > maxL) { labels.forEach((t, i) => { let s = o.label(rows[i]); while (s.length > 2 && t.getComputedTextLength() > maxL) { s = s.slice(0, -1); t.textContent = s + '…'; } }); lw = maxL; }
+    labels.forEach((t) => t.setAttribute('x', lw));
+    const vals = rows.map((r, i) => { const t = svgEl('text', {class: 'v', y: i * (rh + gap) + rh / 2, dy: '0.35em'}); t.textContent = o.valueText(r); svg.append(t); return t; });
+    const vw = Math.max(...vals.map((t) => t.getComputedTextLength()));
+    const x0 = lw + 8, span = Math.max(30, W - x0 - vw - 12), mx = Math.max(...rows.map(o.value)) || 1;
+    rows.forEach((r, i) => {
+      const w = Math.max(1, o.value(r) / mx * span);
+      const rect = svgEl('rect', {x: x0, y: i * (rh + gap), width: w, height: rh, rx: 3, fill: o.selected && o.selected(r) ? 'var(--acc)' : 'var(--acc2)'});
+      if (o.onClick) rect.style.cursor = 'pointer';
+      rect.addEventListener('pointermove', (e) => tip.show(e, o.tip(r)));
+      rect.addEventListener('pointerleave', () => tip.hide());
+      rect.addEventListener('click', () => o.onClick && o.onClick(r));
+      svg.insertBefore(rect, svg.firstChild);
+      vals[i].setAttribute('x', x0 + w + 6);
+    });
+  }
+  function go(tab) {
+    S.tab = tab;
+    document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    document.querySelectorAll('.sec').forEach((s) => { s.hidden = s.id !== tab; });
+    history.replaceState(null, '', '#' + tab);
+    render();
+  }
+  document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
+  let rt = null;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => D && render(), 150); });
+
+  // ---------- 계산 ----------
+  let etfMap, houses, holdBy, consMap, hsBy;
+  function prep() {
+    etfMap = new Map(D.etfs.map((e) => [e.code, e]));
+    const hm = new Map();
+    for (const e of D.etfs) {
+      const r = hm.get(e.house) || {house: e.house, brand: e.brand, n: 0, aum: 0, neq: 0, eqaum: 0, high: 0};
+      r.n++; r.aum += e.aum; if (e.strategy === '주식') { r.neq++; r.eqaum += e.aum; } if (e.signal === '높음') r.high++;
+      hm.set(e.house, r);
+    }
+    houses = [...hm.values()].sort((a, b) => b.aum - a.aum);
+    holdBy = {etf: new Map(), t: new Map()};
+    for (const [e, t, w, eok] of D.hold) {
+      const r = {e, t, w, eok};
+      (holdBy.etf.get(e) || holdBy.etf.set(e, []).get(e)).push(r);
+      (holdBy.t.get(t) || holdBy.t.set(t, []).get(t)).push(r);
+    }
+    consMap = new Map(D.consensus.map((c) => [c.t, c]));
+    hsBy = new Map();
+    for (const r of D.house_stock) (hsBy.get(r.h) || hsBy.set(r.h, []).get(r.h)).push(r);
+  }
+
+  function init() {
+    prep();
+    S.ticker = D.consensus[0] && D.consensus[0].t;
+    S.house = houses.find((h) => h.neq > 0)?.house || houses[0]?.house;
+    S.etf = D.etfs[0]?.code;
+    const top = D.consensus[0];
+    const aum = D.etfs.reduce((s, e) => s + e.aum, 0);
+    const cut = new Date(D.meta.asof); cut.setDate(cut.getDate() - 30);
+    const t30 = D.trades.filter((t) => t.a !== 'CA?' && t.d >= cut.toISOString().slice(0, 10)).length;
+    $('lede').replaceChildren(md(D.meta.asof), ' 기준, 국내 상장 미국 주식형 액티브 ETF ', el('b', null, nf0.format(D.etfs.length)), '개를 ', el('b', null, nf0.format(houses.length)), '개 운용사가 굴리고 있어요.', ...(top ? [' 가장 많은 운용사가 함께 든 종목은 ', el('b', null, nm(top.t)), '(', el('b', null, top.nh), '곳)이에요.'] : []));
+    $('meta').textContent = `자료 만든 시각 ${D.meta.made} · 기록 시작 ${md(D.meta.first)} · 누적 매매 추정 ${nf0.format(D.meta.n_trades_all)}건 · ${D.meta.kis || ''}${D.meta.note ? ' · ' + D.meta.note : ''}`;
+    $('k-etf').textContent = nf0.format(D.etfs.length);
+    $('k-house').textContent = nf0.format(houses.length);
+    $('k-aum').textContent = nf1.format(aum / 10000);
+    $('k-stock').textContent = nf0.format(D.consensus.length);
+    $('k-trades').textContent = nf0.format(t30);
+    $('hs-sel').replaceChildren(...houses.map((h) => new Option(`${h.house} (${h.brand})`, h.house)));
+    $('hs-sel').addEventListener('change', () => { S.house = $('hs-sel').value; render(); });
+    $('e-sel').replaceChildren(...houses.map((h) => { const g = el('optgroup', {label: h.house}); D.etfs.filter((e) => e.house === h.house).forEach((e) => g.append(new Option(e.name, e.code))); return g; }));
+    $('e-sel').addEventListener('change', () => { S.etf = $('e-sel').value; render(); });
+    $('c-q').addEventListener('input', () => { S.q = $('c-q').value.trim().toLowerCase(); render(); });
+    const th = [...new Set(D.trades.map((t) => etfMap.get(t.e)?.house).filter(Boolean))].sort();
+    $('t-house').replaceChildren(new Option('모든 운용사', ''), ...th.map((h) => new Option(h, h)));
+    $('t-house').addEventListener('change', () => { S.th = $('t-house').value; render(); });
+    $('t-act').addEventListener('change', () => { S.ta = $('t-act').value; render(); });
+    const h = location.hash.slice(1);
+    go(['consensus', 'house', 'map', 'etf', 'trades'].includes(h) ? h : 'consensus');
+  }
+
+  // ---------- 화면 ----------
+  function render() {
+    if (!D) return;
+    ({consensus: rCons, house: rHouse, map: rMap, etf: rEtf, trades: rTrades})[S.tab]();
+  }
+  function selTicker(t) { S.ticker = t; if (S.tab !== 'consensus') go('consensus'); else render(); }
+  function selEtf(code) { S.etf = code; go('etf'); }
+  function selHouse(h) { S.house = h; go('house'); }
+
+  function rCons() {
+    bars($('c-chart'), D.consensus.slice(0, 20), {
+      aria: '여러 운용사가 함께 든 종목 상위 20', label: (r) => `${nm(r.t)} (${r.t})`, value: (r) => r.nh,
+      valueText: (r) => `${r.nh}곳 · ${nf0.format(r.eok)}억`, tip: (r) => `${nm(r.t)} · 운용사 ${r.nh}곳 · ETF ${r.ne}개 · 보유액 ${nf0.format(r.eok)}억 · 최대 비중 ${nf2.format(r.maxw)}%`,
+      selected: (r) => r.t === S.ticker, onClick: (r) => selTicker(r.t),
+    });
+    const q = S.q;
+    const list = D.consensus.filter((r) => !q || r.t.toLowerCase().includes(q) || nm(r.t).toLowerCase().includes(q)).slice(0, 300);
+    fill($('c-table'), list.map((r) => el('tr', {class: 'click' + (r.t === S.ticker ? ' on' : ''), on: {click: () => selTicker(r.t)}}, td(nm(r.t)), td(r.t, 'muted'), td(r.nh, 'num'), td(r.ne, 'num'), td(nf0.format(r.eok), 'num'), td(nf2.format(r.maxw), 'num'))), 6, '찾는 종목이 없어요.');
+    const c = consMap.get(S.ticker);
+    $('h-title').textContent = c ? `보유 ETF · ${nm(c.t)} (${c.t})` : '보유 ETF';
+    $('h-houses').textContent = c ? `든 운용사 ${c.nh}곳: ${c.houses.join(', ')}` : '';
+    const rows = (holdBy.t.get(S.ticker) || []).slice().sort((a, b) => b.w - a.w);
+    fill($('h-table'), rows.map((r) => { const e = etfMap.get(r.e); return el('tr', {class: 'click', on: {click: () => selEtf(r.e)}}, td(e.house), td(e.name), td(nf2.format(r.w), 'num'), td(nf1.format(r.eok), 'num')); }), 4);
+  }
+
+  function rHouse() {
+    $('hs-sel').value = S.house;
+    const h = houses.find((x) => x.house === S.house);
+    const f = (l, v) => el('div', null, el('div', {class: 'fl'}, l), el('div', {class: 'fv'}, v));
+    $('hs-facts').replaceChildren(f('ETF', `${h.n}개`), f('순자산 합계', `${nf0.format(h.aum)}억`), f('주식형 ETF', `${h.neq}개 · ${nf0.format(h.eqaum)}억`), f('아이디어 신호 높음', `${h.high}개`));
+    const rows = (hsBy.get(S.house) || []).slice().sort((a, b) => b.w - a.w);
+    bars($('hs-chart'), rows.slice(0, 15), {
+      aria: `${S.house}가 크게 든 종목`, label: (r) => `${nm(r.t)} (${r.t})`, value: (r) => r.w, valueText: (r) => `${nf2.format(r.w)}%`,
+      tip: (r) => `${nm(r.t)} · 합산 비중 ${nf2.format(r.w)}% · 보유액 ${nf1.format(r.eok)}억 · 든 운용사 ${r.nh}곳`,
+      empty: '이 운용사는 주식형 ETF가 없어 보유 종목을 추적하지 않아요.', onClick: (r) => selTicker(r.t),
+    });
+    const uniq = rows.filter((r) => r.nh <= 2).slice(0, 15);
+    fill($('hs-unique'), uniq.map((r) => el('tr', {class: 'click', on: {click: () => selTicker(r.t)}}, td(`${nm(r.t)} (${r.t})`), td(nf2.format(r.w), 'num'), td(r.nh, 'num'), td(nf1.format(r.eok), 'num'))), 4, '이 운용사만 든 종목이 없어요.');
+    // 뷰의 변화: 시계열에서 처음 값과 지금 값 비교
+    const dates = D.series.dates;
+    if (dates.length < 2) {
+      $('hs-chg-note').textContent = `기록이 ${dates.length}일치라 아직 비교할 수 없어요. 매일 쌓이면 여기에 운용사의 비중 변화가 나와요.`;
+      fill($('hs-chg'), [], 4, '기록이 쌓이는 중이에요.');
+    } else {
+      const i0 = Math.max(0, dates.length - 21);
+      $('hs-chg-note').textContent = `${md(dates[i0])} → ${md(dates[dates.length - 1])}, 합산 비중 차이가 큰 순.`;
+      $('hs-chg-from').textContent = `${md(dates[i0])}(%)`;
+      const chg = [];
+      for (const [key, v] of Object.entries(D.series.rows)) {
+        const [hh, t] = key.split('|'); if (hh !== S.house) continue;
+        const a = v[i0] || 0, b = v[v.length - 1] || 0; if (Math.abs(b - a) >= 0.05) chg.push({t, a, b, d: b - a});
+      }
+      chg.sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
+      fill($('hs-chg'), chg.slice(0, 25).map((r) => el('tr', {class: 'click', on: {click: () => selTicker(r.t)}}, td(`${nm(r.t)} (${r.t})`), td(nf2.format(r.a), 'num'), td(nf2.format(r.b), 'num'), td((r.d > 0 ? '+' : '') + nf2.format(r.d), 'num ' + (r.d > 0 ? 'up' : 'down')))), 4, '눈에 띄는 변화가 없어요.');
+    }
+    const etfs = D.etfs.filter((e) => e.house === S.house);
+    fill($('hs-etfs'), etfs.map((e) => el('tr', {class: 'click', on: {click: () => selEtf(e.code)}}, td(e.name), td(e.strategy, 'muted'), td(nf0.format(e.aum), 'num'), td(e.us_w == null ? '—' : nf1.format(e.us_w), 'num'), td(e.n, 'num'), td(el('span', {class: 'pill' + (e.signal === '높음' ? ' hi' : '')}, e.signal)))), 6);
+  }
+
+  function rMap() {
+    const box = $('m-chart');
+    box.replaceChildren();
+    const cols = D.consensus.slice(0, 20);
+    const rowsH = houses.filter((h) => h.neq > 0).sort((a, b) => b.eqaum - a.eqaum);
+    const val = new Map(D.house_stock.map((r) => [r.h + '|' + r.t, r]));
+    const cw = 46, rh = 30, top = 42;
+    const svg = svgEl('svg', {role: 'img', 'aria-label': '운용사별로 합의 종목 상위 20을 얼마나 들었는지 보여 주는 지도'});
+    box.append(svg);
+    const tip = tipper(box);
+    const labs = rowsH.map((h, i) => { const t = svgEl('text', {'text-anchor': 'end', dy: '0.35em', y: top + i * rh + rh / 2}); t.textContent = `${h.brand} · ${shortH(h.house)}`; svg.append(t); return t; });
+    const lw = Math.max(...labs.map((t) => t.getComputedTextLength()));
+    labs.forEach((t) => t.setAttribute('x', lw));
+    const x0 = lw + 10, W = x0 + cols.length * cw, H = top + rowsH.length * rh;
+    svg.setAttribute('width', W); svg.setAttribute('height', H);
+    box.style.width = W + 'px';
+    cols.forEach((c, j) => {
+      const a = svgEl('text', {class: 'v', 'text-anchor': 'middle', x: x0 + j * cw + cw / 2, y: top - 24}); a.textContent = c.t; svg.append(a);
+      const b = svgEl('text', {class: 'v', 'text-anchor': 'middle', x: x0 + j * cw + cw / 2, y: top - 9}); b.textContent = `${c.nh}곳`; svg.append(b);
+    });
+    let mx = 0;
+    rowsH.forEach((h) => cols.forEach((c) => { const r = val.get(h.house + '|' + c.t); if (r) mx = Math.max(mx, r.w); }));
+    rowsH.forEach((h, i) => cols.forEach((c, j) => {
+      const r = val.get(h.house + '|' + c.t);
+      const x = x0 + j * cw, y = top + i * rh;
+      const rect = svgEl('rect', {x: x + 1, y: y + 1, width: cw - 2, height: rh - 2, rx: 3, fill: r ? 'var(--acc2)' : 'none', 'fill-opacity': r ? (0.1 + 0.5 * Math.sqrt(r.w / (mx || 1))).toFixed(3) : 0, stroke: 'var(--line)'});
+      rect.style.cursor = 'pointer';
+      rect.addEventListener('pointermove', (e) => tip.show(e, r ? `${h.house} · ${nm(c.t)} · 합산 비중 ${nf2.format(r.w)}% · 보유액 ${nf1.format(r.eok)}억` : `${h.house} · ${nm(c.t)} · 안 들고 있어요`));
+      rect.addEventListener('pointerleave', () => tip.hide());
+      rect.addEventListener('click', () => selHouse(h.house));
+      svg.append(rect);
+      if (r && r.w >= 0.5) { const t = svgEl('text', {class: 'cell', 'text-anchor': 'middle', dy: '0.35em', x: x + cw / 2, y: y + rh / 2}); t.textContent = nf1.format(r.w); svg.append(t); }
+    }));
+  }
+
+  function rEtf() {
+    $('e-sel').value = S.etf;
+    const e = etfMap.get(S.etf);
+    const f = (l, v) => el('div', null, el('div', {class: 'fl'}, l), el('div', {class: 'fv'}, v == null || v === '' ? '—' : v));
+    $('e-facts').replaceChildren(f('운용사', e.house), f('전략', e.strategy), f('순자산', `${nf0.format(e.aum)}억`), f('미국주식 비중', e.us_w == null ? '—' : `${nf1.format(e.us_w)}%`),
+      f('구성종목', `${e.n}개`), f('총보수', e.fee == null ? '—' : `${e.fee}%`), f('상장일', e.listed), f('비교지수', e.index), f('CU', e.cu ? `${nf0.format(e.cu)}좌 (${e.cu_src})` : '—'), f('아이디어 신호', e.signal));
+    const eq = e.strategy === '주식';
+    $('e-nohold').hidden = eq; $('e-hold').hidden = !eq;
+    if (!eq) return;
+    const rows = (holdBy.etf.get(S.etf) || []).slice().sort((a, b) => b.w - a.w);
+    bars($('e-chart'), rows.slice(0, 15), {
+      aria: `${e.name} 비중 상위 15`, label: (r) => `${nm(r.t)} (${r.t})`, value: (r) => r.w, valueText: (r) => `${nf2.format(r.w)}%`,
+      tip: (r) => `${nm(r.t)} · 비중 ${nf2.format(r.w)}% · 보유액 ${nf1.format(r.eok)}억 · 든 운용사 ${consMap.get(r.t)?.nh || 1}곳`, onClick: (r) => selTicker(r.t),
+    });
+    fill($('e-table'), rows.map((r) => el('tr', {class: 'click', on: {click: () => selTicker(r.t)}}, td(nm(r.t)), td(r.t, 'muted'), td(nf2.format(r.w), 'num'), td(nf1.format(r.eok), 'num'), td(consMap.get(r.t)?.nh || 1, 'num'))), 5);
+  }
+
+  function rTrades() {
+    const tr = D.trades.filter((t) => t.a !== 'CA?');
+    const none = tr.length === 0;
+    $('t-empty').hidden = !none; $('t-weekly-card').hidden = none; $('t-card').hidden = none;
+    if (none) return;
+    fill($('t-weekly'), D.weekly.slice(0, 200).map((w) => el('tr', {class: 'click', on: {click: () => selTicker(w.t)}}, td(md(w.wk)), td(`${nm(w.t)} (${w.t})`), td(w.buy.length, 'num buy'), td(w.sell.length, 'num sell'), td(w.buy.map(shortH).join(', ')), td(w.sell.map(shortH).join(', ')), td(nf1.format(w.net), 'num ' + (w.net >= 0 ? 'up' : 'down')))), 7, '한 주에 2곳 이상이 같이 움직인 종목이 아직 없어요.');
+    const rows = tr.filter((t) => (!S.th || etfMap.get(t.e)?.house === S.th) && (!S.ta || t.a === S.ta)).sort((a, b) => (b.d.localeCompare(a.d)) || (Math.abs(b.krw) - Math.abs(a.krw))).slice(0, 500);
+    fill($('t-table'), rows.map((t) => { const e = etfMap.get(t.e) || {house: '', name: t.e}; const buy = t.a === 'NEW' || t.a === 'ADD'; return el('tr', {class: 'click', on: {click: () => selTicker(t.t)}}, td(md(t.d)), td(shortH(e.house)), td(e.name), td(`${nm(t.t)} (${t.t})`), td(ACT[t.a] || t.a, buy ? 'buy' : 'sell'), td(nf1.format(t.krw / 1e8), 'num'), td(`${nf2.format(t.w0)} → ${nf2.format(t.w1)}`, 'num')); }), 7, '조건에 맞는 매매가 없어요.');
+  }
+})();
+</script>
+</body>
+</html>
