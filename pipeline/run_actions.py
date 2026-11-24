@@ -28,6 +28,7 @@ sys.path.insert(0, HERE)
 import vault  # noqa: E402
 import returns as RT  # noqa: E402
 import bq  # noqa: E402
+import hist_merge  # noqa: E402
 from kis import KIS, num  # noqa: E402
 
 PROBE = ['426030', '0015B0', '0127P0']
@@ -305,7 +306,7 @@ def bq_rows(D, etfs, hold, names, trades, perf):
                    strategy=x['strategy'], aum_eok=x['aum'], listed=x['listed'], fee_pct=x['fee'], n_holdings=x['n']) for x in etfs]
     hold_r = [dict(date=D, etf_code=e, key=t, name=names.get(t, t), weight_pct=w, eok=eok) for e, t, w, eok in hold]
     tr = [dict(date=t['d'], prev_date=t['p'], etf_code=t['e'], key=t['t'], name=names.get(t['t'], t['t']), action=t['a'],
-               q0=t['q0'], q1=t['q1'], w0=t['w0'], w1=t['w1'], krw=t['krw']) for t in trades if t['d'] == D]
+               q0=t['q0'], q1=t['q1'], w0=t['w0'], w1=t['w1'], krw=t['krw']) for t in trades]
     lab = {v: k for k, v in RT.BENCH.items()}
     ret = []
     for c, v in perf.items():
@@ -345,6 +346,20 @@ def update_series(series, D, cur, E):
     return series
 
 
+def with_site_trades(pw, E, names, trades):
+    """운용사 사이트 과거 보유가 있으면 그걸로 만든 매매를 합친다(이름도 보탬)."""
+    H = hist_merge.load_all(ROOT, pw)
+    if not H:
+        return trades
+    emeta = {e['etf_code']: dict(cu=f(e.get('cu_size_est')) or 0, shares=f(e.get('shares')) or 0) for e in E}
+    site, add = hist_merge.trades(H, emeta, names)
+    for k, v in add.items():
+        names.setdefault(k, v)
+    out = hist_merge.merge(trades, site)
+    print('사이트 과거 보유 ETF %d개 → 매매 %d건 합침' % (len(H), len(site)))
+    return out
+
+
 def update_returns(k, pw, codes, today):
     store = vault.load(P('data', 'prices.json'), pw, {})
     note = ''
@@ -362,7 +377,7 @@ def publish(pw, perf=None, kis_note=''):
     if not state:
         return
     D = state['date']
-    trades = vault.load(P('data', 'trades.json'), pw, [])
+    trades = with_site_trades(pw, state['etfs'], state['names'], vault.load(P('data', 'trades.json'), pw, []))
     series = vault.load(P('data', 'series.json'), pw, {'dates': [], 'rows': {}})
     etfs = etf_rows(state['etfs'])
     EQ = {x['code'] for x in etfs if x['strategy'] == '주식'}
@@ -409,7 +424,7 @@ def main():
         if c:
             EQ = {x['code'] for x in etfs if x['strategy'] == '주식'}
             hold = hold_rows(etfs, {e: p for e, p in state['positions'].items() if e in EQ})
-            trades = vault.load(P('data', 'trades.json'), pw, [])
+            trades = with_site_trades(pw, state['etfs'], state['names'], vault.load(P('data', 'trades.json'), pw, []))
             brief = build_brief(pdate, etfs, hold, state['names'], trades, perf)
             n = bq.load_all(c, pdate, *bq_rows(pdate, etfs, hold, state['names'], trades, perf), brief)
             print('BigQuery 적재', n)
@@ -464,6 +479,7 @@ def main():
     vault.save(P('data', 'trades.json'), trades, pw)
     vault.save(P('data', 'series.json'), series, pw)
     hold = hold_rows(etfs, cur)
+    trades = with_site_trades(pw, E, names, trades)
     c = bq.client()
     commentary = bq.latest_commentary(c) if c else None
     old = vault.load(P('docs', 'data.json'), pw, {}) or {}

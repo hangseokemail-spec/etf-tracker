@@ -1,0 +1,65 @@
+name: 과거 보유 백필
+on:
+  schedule:
+    - cron: '7 18 * * 1-5'   # 한국 화~토 03:07 — 새 날짜만 이어 받기(아침 수집 전에)
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: '시험만(하루씩)'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['.github/triggers/backfill', '.github/triggers/backfill-probe']
+permissions:
+  contents: write
+concurrency:
+  group: backfill
+  cancel-in-progress: false
+jobs:
+  cal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography
+      - env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+        run: python pipeline/calendar_kr.py cal.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cal
+          path: cal.json
+  fill:
+    needs: cal
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        house: [TIME, ACE, KODEX, KoAct, TIGER, RISE, KIWOOM]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography xlrd
+      - uses: actions/download-artifact@v4
+        with:
+          name: cal
+      - id: run
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          PROBE: ${{ inputs.probe == true || contains(github.event.head_commit.message, '백필 시험') }}
+        run: |
+          if [ "$PROBE" = "true" ]; then python pipeline/backfill.py --house ${{ matrix.house }} --calendar cal.json --probe; else python pipeline/backfill.py --house ${{ matrix.house }} --calendar cal.json --budget-min 230; fi
+      - name: 저장
+        if: ${{ !(inputs.probe == true || contains(github.event.head_commit.message, '백필 시험')) }}
+        run: |
+          git config user.name "etf-tracker-bot"
+          git config user.email "etf-tracker-bot@users.noreply.github.com"
+          git add data/hist
+          git commit -q -m "과거 보유 ${{ matrix.house }}" || echo "바뀐 것 없음"
+          for i in 1 2 3 4 5 6 7 8; do git pull -q --rebase origin main && git push -q && break; sleep $((RANDOM % 20 + 5)); done

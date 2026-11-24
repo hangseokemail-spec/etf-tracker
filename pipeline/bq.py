@@ -74,7 +74,7 @@ def load_all(c, D, master, hold, trades, ret_rows, brief):
     n = {}
     n['etf_master'] = replace_all(c, 'etf_master', T_MASTER, master)
     n['holdings'] = replace_day(c, 'holdings', T_HOLD, hold, 'date', D)
-    n['trades'] = replace_day(c, 'trades', T_TRADE, trades, 'date', D)
+    n['trades'] = replace_all(c, 'trades', T_TRADE, trades) if trades else 0
     asof = ret_rows[0]['asof'] if ret_rows else D
     n['returns'] = replace_day(c, 'returns', T_RET, ret_rows, 'asof', asof)
     n['daily_brief'] = replace_day(c, 'daily_brief', T_BRIEF,
