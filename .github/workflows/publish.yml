@@ -1,7 +1,7 @@
 name: 총평 반영
 on:
   schedule:
-    - cron: '40 20 * * 1-5'   # 한국 화~토 05:40
+    - cron: '45 20 * * 1-5'   # 한국 화~토 05:45
     - cron: '5 21 * * 1-5'    # 한국 화~토 06:05 (늦게 온 총평)
   workflow_dispatch:
   push:

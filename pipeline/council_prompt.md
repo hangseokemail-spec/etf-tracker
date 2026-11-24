@@ -1,7 +1,7 @@
 너는 '액티브 ETF 트래커'의 아침 총평 협의체를 진행한다. 모든 글과 메시지는 한국어로만 쓴다.
 
 ## 목표
-국내 상장 주식형 액티브 ETF(국내·해외)의 보유 종목 변화와 성과를 읽고, 운용역들의 '뷰'가 어떻게 바뀌고 있는지 해석한 총평을 만든다. 오퍼스 3명이 각자 쓰고, 핵심이 맞으면 합쳐서 내고, 안 맞으면 페이블이 조정한다. 결과는 BigQuery `active-etf-tracker-515711.etf_tracker.commentary`에 넣고, 사이트 반영을 요청한다. 한국 시간 06:00 전에 끝나야 한다.
+국내 상장 주식형 액티브 ETF(국내·해외)의 보유 종목 변화와 성과를 읽고, 운용역들의 '뷰'가 어떻게 바뀌고 있는지 해석한 총평을 만든다. 오퍼스 3명이 각자 쓰고, 핵심이 맞으면 합쳐서 내고, 안 맞으면 페이블이 조정한다. 결과는 BigQuery `active-etf-tracker-515711.etf_tracker.commentary`에 넣고, 사이트 반영을 요청한다. 한국 시간 05:50까지 저장(협의체 예약은 화~토 05:15, Claude 예약 trig_01RanUL2TZiZFeb5FrpppuHz — 실제 지시문은 예약에 있음).
 
 ## 1. 재료 읽기 (BigQuery 커넥터, 프로젝트 active-etf-tracker-515711)
 - 오늘 재료: `SELECT date, made_at, pack FROM etf_tracker.daily_brief ORDER BY date DESC, made_at DESC LIMIT 1`
@@ -44,7 +44,7 @@ VALUES (DATE '<pack.asof>', CURRENT_TIMESTAMP(),
 - 넣은 뒤 `SELECT date, headline, method FROM etf_tracker.commentary ORDER BY made_at DESC LIMIT 1`로 확인한다.
 
 ## 5. 사이트 반영 요청
-- 깃허브 저장소 hangseokemail-spec/etf-tracker 의 main 에 `.github/triggers/publish` 파일 내용을 현재 시각(UTC ISO)으로 바꿔 커밋·푸시한다(커밋 메시지 "총평 반영 요청"). 저장소가 없으면 add_repo(owner "hangseokemail-spec", repo "etf-tracker", access "push")로 붙이고 클론한다. 푸시가 막히면 그냥 넘어간다 — 05:40·06:05(한국 시간) 정기 반영이 가져간다.
+- 깃허브 저장소 hangseokemail-spec/etf-tracker 의 main 에 `.github/triggers/publish` 파일 내용을 현재 시각(UTC ISO)으로 바꿔 커밋·푸시한다(커밋 메시지 "총평 반영 요청"). 저장소가 없으면 add_repo(owner "hangseokemail-spec", repo "etf-tracker", access "push")로 붙이고 클론한다. 푸시가 막히면 그냥 넘어간다 — 05:45·06:05(한국 시간) 정기 반영이 가져간다.
 - 다른 파일은 절대 건드리지 않는다. 데이터·키·비밀번호를 출력하거나 커밋하지 않는다.
 
 ## 6. 끝
