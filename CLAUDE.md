@@ -41,7 +41,7 @@
 | `pipeline/rekey.py` | 잠긴 파일 전부를 새 비밀번호로 다시 잠금 |
 | `pipeline/site_check.py` | 사이트 점검. 액션 안에서 잠금을 풀고 표 줄 수·오류만 셈 |
 | `pipeline/council_prompt.md` | 총평 협의체 지시문 사본(실제 지시문은 Claude 예약 안에 있음) |
-| `docs/index.html` | 웹앱(한 파일). `docs/data.json`이 잠긴 사이트 묶음 |
+| `docs/index.html` | 웹앱(한 파일). `docs/data.json`이 잠긴 사이트 묶음. **맨 끝의 석스 가판대 단추 한 줄(`home.js`)은 지우지 않는다**(2026-11-26 가판대 시장·투자 탭에 카드 등록. 다른 화면 안에 iframe으로 끼워 넣으면 단추는 저절로 안 뜬다) |
 | `data/state.json` · `trades.json` · `series.json` · `prices.json` · `daily/*.json` · `hist/*.json` | 모두 잠긴 데이터 |
 
 ## 4. 자동 실행 (한국 시간)
