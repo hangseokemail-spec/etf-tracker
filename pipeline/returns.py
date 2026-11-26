@@ -29,10 +29,18 @@ def update_prices(k, codes, store, today):
     """store['px'][code] = {YYYYMMDD: 종가}. 처음엔 2020-11부터, 다음부터는 최근 10일만."""
     px = store.setdefault('px', {})
     calls = 0
+    # 장 마감(15:40) 전에는 오늘 봉이 '지금 가격'이라 종가가 아니다 → 어제까지만 쓴다
+    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
+    if today == now.strftime('%Y%m%d') and (now.hour, now.minute) < (15, 40):
+        last = _s(_d(today) - datetime.timedelta(days=1))
+        for v in px.values():
+            v.pop(today, None)
+    else:
+        last = today
     for code in codes:
         have = px.setdefault(code, {})
         start = (_s(_d(max(have)) - datetime.timedelta(days=10)) if have else START)
-        end = today
+        end = last
         while True:
             d = k.daily_chart(code, start, end)
             calls += 1
