@@ -61,7 +61,7 @@
   - `.github/triggers/<collect|publish|backfill|check|rekey|probe-sites>` 파일에 시각을 써서 푸시한다. collect는 푸시로 돌리면 강제 수집이다.
   - 또는 REST로 `gh api -X POST repos/hangseokemail-spec/etf-tracker/actions/workflows/collect.yml/dispatches -f ref=main -f 'inputs[force]=false'`.
   - 결과 확인은 `gh run list` / `gh run view <id> --log`(GraphQL은 막혀 있고 REST는 됨).
-- 옛 Claude 예약 `trig_01SE39TR1jsRkTwiuisZ7fBz`(드라이브 경유 BigQuery 옛 표 적재, 06:46·19:46)는 이제 중복이다. 끌지는 사용자 결정 대기(Claude가 끄려다 권한에서 막힘).
+- 옛 Claude 예약 `trig_01SE39TR1jsRkTwiuisZ7fBz`(드라이브 경유 BigQuery 옛 표 적재, 06:46·19:46)는 중복이라 2026-11-26 선생님 지시("겹치는거 꺼줘")로 껐다. 옛 표(etf_daily 등)는 더 이상 쌓이지 않는다.
 
 ## 5. 시크릿 (깃허브 저장소 설정 → Actions)
 - `KIS_APP_KEY`, `KIS_APP_SECRET`(실전), `KIS_ENV`(없으면 실전)
@@ -137,7 +137,6 @@
   - → BigQuery 뷰 + 화면
 - (11/26 고침) 장중에 돈 수집이 오늘 봉(지금 가격)을 종가로 쓰던 것을 막았다: 15:40 전에는 어제 종가까지만.
 - 운용사 사이트와 WiseReport의 '기준일' 차이(하루) 맞추기.
-- 옛 Claude 예약 정리(4절).
 
 ## 11. 밖에서 모은 자료 들여오기(우편함)
 - 깃허브 러너가 막힌 사이트(KoAct 등)는 사용자 PC 브라우저(한국 IP)에서 천천히 받는다. KoAct는 `www.samsungactive.co.kr/api/v1/product/etf-pdf/{fId}.do?gijunYMD=YYYY.MM.DD`(JSON, 휴일이면 직전 거래일을 돌려줌)를 쓰고, ETF 목록은 `/api/v1/product/etf.do?pageNo=` 의 etfs[].stkTicker·fId·listD에서 얻는다.
