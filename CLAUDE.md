@@ -1,5 +1,7 @@
 # 액티브 ETF 트래커 — 인수인계 문서
 
+이 앱은 Seoks 통합 계획(https://github.com/hangseokemail-spec/hangseokemail-spec.github.io/blob/main/core/PLAN.md)을 따른다. 원천 수집·휴장일·종목 이름표는 core/에서 읽고, 계약(5절)을 바꿀 때는 STATUS.md에 먼저 적는다.
+
 이 저장소를 처음 붙인 Claude가 이 문서 하나로 이어서 일할 수 있게 정리했다(2026-11-25, 11-26 고침).
 **모든 대화·보고·커밋 메시지는 한국어로만 쓴다.**
 
