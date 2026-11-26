@@ -12,6 +12,7 @@
 """
 import argparse
 import csv
+import json
 import datetime
 import glob
 import os
@@ -226,7 +227,67 @@ def hold_rows(etfs, cur):
     return hold
 
 
-def build_bundle(D, etfs, hold, names, trades, series, note, kis_note, perf, commentary):
+THEMES = ['AI', '반도체', '바이오', '헬스케어', '배당', '로봇', '휴머노이드', '우주', '방산', '전력', '인프라', '테크', '성장', '가치',
+          '소비', '플랫폼', '2차전지', '신재생', '나스닥', 'S&P500', '양자', '자율주행', '금융', '중소형', '빅테크', '소프트웨어']
+ACT_BUY, ACT_SELL = ('NEW', 'ADD'), ('EXIT', 'CUT')
+
+
+def days_list():
+    return sorted(os.path.basename(x)[:10] for x in glob.glob(P('docs', 'days', '*.json')))
+
+
+def save_day(pw, D, etfs, hold, names, perf):
+    """그날 하루치 화면 재료(지난 날 다시 보기용). 매매·비중 추이는 최신 묶음에 있고 화면이 날짜로 자른다."""
+    codes = {x['code'] for x in etfs}
+    used = {t for _, t, _, _ in hold}
+    snap = dict(asof=D, etfs=etfs, perf={c: perf[c] for c in codes if c in perf},
+                bench={lab: perf.get(code) for lab, code in RT.BENCH.items()}, hold=hold,
+                names={t: names.get(t, t) for t in used})
+    os.makedirs(P('docs', 'days'), exist_ok=True)
+    vault.save(P('docs', 'days', '%s.json' % D), snap, pw)
+
+
+def house_view(D, etfs, hold, names, trades):
+    """운용사별 뷰 한 줄씩(BigQuery house_view). '주식' 전략만, 운용사 비중 = 순자산 가중 평균."""
+    em = {x['code']: x for x in etfs if x['strategy'] == '주식'}
+    H = {}
+    for x in em.values():
+        h = H.setdefault(x['house'], dict(brand={}, etfs=[], aum=0, ww={}))
+        h['brand'][x['brand']] = h['brand'].get(x['brand'], 0) + x['aum'] + 1
+        h['etfs'].append(x); h['aum'] += x['aum']
+    for etf, t, w, eok in hold:
+        if etf in em:
+            h = H[em[etf]['house']]
+            h['ww'][t] = h['ww'].get(t, 0) + em[etf]['aum'] * w
+    flows = {}
+    for tr in trades:
+        if tr['d'] != D or tr['e'] not in em or tr['a'] not in ACT_BUY + ACT_SELL:
+            continue
+        m = flows.setdefault(em[tr['e']]['house'], {})
+        m[tr['t']] = m.get(tr['t'], 0) + (tr.get('krw') or 0)
+    rows = []
+    for house, h in H.items():
+        w = {t: v / h['aum'] for t, v in h['ww'].items()} if h['aum'] else {}
+        top = sorted(w.items(), key=lambda kv: -kv[1])[:10]
+        cnt = {}
+        for x in h['etfs']:
+            for k in THEMES:
+                if k in x['name']:
+                    cnt[k] = cnt.get(k, 0) + x['aum'] + 1
+        th = [k for k, _ in sorted(cnt.items(), key=lambda kv: -kv[1])[:3]]
+        focus = (('·'.join(th) + ' 중심. ') if th else '') + ('가장 크게 든 종목은 ' + ', '.join('%s %.1f%%' % (names.get(t, t), v) for t, v in top[:3]) + '.' if top else '')
+        fl = sorted((flows.get(house) or {}).items(), key=lambda kv: -kv[1])
+        rows.append(dict(date=D, house=house, brand=max(h['brand'], key=h['brand'].get), n_etf=len(h['etfs']), aum_eok=float(h['aum']),
+                         focus=focus,
+                         top=json.dumps([[t, names.get(t, t), round(v, 2)] for t, v in top], ensure_ascii=False),
+                         buys=json.dumps([[t, names.get(t, t), round(v / 1e8, 1)] for t, v in fl if v > 0][:10], ensure_ascii=False),
+                         sells=json.dumps([[t, names.get(t, t), round(v / 1e8, 1)] for t, v in fl[::-1] if v < 0][:10], ensure_ascii=False),
+                         etfs=json.dumps([[x['code'], x['name'], x['aum']] for x in sorted(h['etfs'], key=lambda x: -x['aum'])], ensure_ascii=False)))
+    rows.sort(key=lambda r: -r['aum_eok'])
+    return rows
+
+
+def build_bundle(D, etfs, hold, names, trades, series, note, kis_note, perf):
     cut = (datetime.date.fromisoformat(D) - datetime.timedelta(days=KEEP_TRADE_DAYS)).isoformat()
     codes = {x['code'] for x in etfs}
     recent = [tr for tr in trades if tr['d'] >= cut and tr['e'] in codes]
@@ -240,8 +301,8 @@ def build_bundle(D, etfs, hold, names, trades, series, note, kis_note, perf, com
     bench = {lab: perf.get(code) for lab, code in RT.BENCH.items()}
     return dict(meta=dict(asof=D, made=datetime.datetime.now(KST).strftime('%Y-%m-%d %H:%M'), note=note, kis=kis_note,
                           first=series['dates'][0] if series['dates'] else D, n_trades_all=len(trades), min_w=MIN_W,
-                          bench_codes=RT.BENCH),
-                commentary=commentary, etfs=etfs, perf={c: perf[c] for c in codes if c in perf}, bench=bench,
+                          bench_codes=RT.BENCH, days=sorted(set(days_list()) | {D})),
+                etfs=etfs, perf={c: perf[c] for c in codes if c in perf}, bench=bench,
                 hold=hold, names={t: names.get(t, t) for t in used}, trades=recent, series=dict(dates=sdates, rows=srows))
 
 
@@ -381,7 +442,7 @@ def update_returns(k, pw, codes, today):
 
 
 def publish(pw, perf=None, kis_note=''):
-    """저장된 상태로 사이트 묶음만 다시 만든다(총평이 새로 들어왔을 때)."""
+    """저장된 상태로 사이트 묶음만 다시 만든다(수익률만 바뀐 날)."""
     state = vault.load(P('data', 'state.json'), pw)
     if not state:
         return
@@ -395,25 +456,57 @@ def publish(pw, perf=None, kis_note=''):
     if perf is None:
         store = vault.load(P('data', 'prices.json'), pw, {})
         perf = RT.compute(store, [x['code'] for x in etfs])
-    c = bq.client()
-    commentary = bq.latest_commentary(c) if c else None
+    store = vault.load(P('data', 'prices.json'), pw, {})
+    save_day(pw, D, etfs, hold, state['names'], RT.compute(store, [x['code'] for x in etfs], D.replace('-', '')))
     old = vault.load(P('docs', 'data.json'), pw, {}) or {}
     bundle = build_bundle(D, etfs, hold, state['names'], trades, series, (old.get('meta') or {}).get('note', ''),
-                          kis_note or (old.get('meta') or {}).get('kis', ''), perf, commentary or old.get('commentary'))
+                          kis_note or (old.get('meta') or {}).get('kis', ''), perf)
     vault.save(P('docs', 'data.json'), bundle, pw)
-    print('사이트 묶음', D, 'ETF', len(etfs), '총평', (commentary or {}).get('date'))
+    print('사이트 묶음', D, 'ETF', len(etfs), '날짜', len(bundle['meta']['days']))
+
+
+def snapshots(pw):
+    """지난 수집일(data/daily)마다 하루치 조각과 운용사별 뷰를 다시 만든다. 대상은 지금 대상 ETF(미국 관련)만."""
+    state = vault.load(P('data', 'state.json'), pw)
+    if not state:
+        return
+    keep = {e['etf_code'] for e in state['etfs']}
+    names = dict(state['names'])
+    store = vault.load(P('data', 'prices.json'), pw, {})
+    trades = with_site_trades(pw, state['etfs'], names, vault.load(P('data', 'trades.json'), pw, []))
+    c = bq.client()
+    for fp in sorted(glob.glob(P('data', 'daily', '*.json'))):
+        day = vault.load(fp, pw)
+        if not day:
+            continue
+        D = day['date']
+        E = [e for e in day['etf'] if e['etf_code'] in keep]
+        for r in day.get('security') or []:
+            names.setdefault(r['ticker'], r['name_kr'] or r['name_en'])
+        etfs = etf_rows(E)
+        EQ = {x['code'] for x in etfs if x['strategy'] == '주식'}
+        hold = hold_rows(etfs, positions(day['pdf'], EQ))
+        save_day(pw, D, etfs, hold, names, RT.compute(store, [x['code'] for x in etfs], D.replace('-', '')))
+        n = bq.load_house_view(c, D, house_view(D, etfs, hold, names, trades)) if c else 0
+        print('하루 조각', D, 'ETF', len(etfs), '보유', len(hold), '운용사 뷰', n)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--force', action='store_true')
-    ap.add_argument('--publish', action='store_true', help='수집 없이 총평·수익률만 반영')
+    ap.add_argument('--publish', action='store_true', help='수집 없이 수익률만 반영')
+    ap.add_argument('--snapshots', action='store_true', help='지난 수집일 하루치 조각·운용사 뷰 다시 만들기')
     ap.add_argument('--sleep', type=float, default=0.45)
     a = ap.parse_args()
     pw = os.environ.get('SITE_PASSWORD') or ''
     if not pw:
         sys.exit('SITE_PASSWORD 시크릿이 없어요.')
     today = datetime.datetime.now(KST).strftime('%Y%m%d')
+    if a.snapshots:
+        snapshots(pw)
+        publish(pw)
+        output(updated='true', date='snapshots')
+        return
     if a.publish:
         publish(pw)
         output(updated='true', date='publish')
@@ -435,7 +528,8 @@ def main():
             hold = hold_rows(etfs, {e: p for e, p in state['positions'].items() if e in EQ})
             trades = with_site_trades(pw, state['etfs'], state['names'], vault.load(P('data', 'trades.json'), pw, []))
             brief = build_brief(pdate, etfs, hold, state['names'], trades, perf)
-            n = bq.load_all(c, pdate, *bq_rows(pdate, etfs, hold, state['names'], trades, perf), brief)
+            n = bq.load_all(c, pdate, *bq_rows(pdate, etfs, hold, state['names'], trades, perf), brief,
+                            house_view(pdate, etfs, hold, state['names'], trades))
             print('BigQuery 적재', n)
         output(updated='true', date=pdate)
         return
@@ -490,13 +584,13 @@ def main():
     hold = hold_rows(etfs, cur)
     trades = with_site_trades(pw, E, names, trades)
     c = bq.client()
-    commentary = bq.latest_commentary(c) if c else None
-    old = vault.load(P('docs', 'data.json'), pw, {}) or {}
-    bundle = build_bundle(D, etfs, hold, names, trades, series, note, kis_note, perf, commentary or old.get('commentary'))
+    store = vault.load(P('data', 'prices.json'), pw, {})
+    save_day(pw, D, etfs, hold, names, RT.compute(store, [x['code'] for x in etfs], D.replace('-', '')))
+    bundle = build_bundle(D, etfs, hold, names, trades, series, note, kis_note, perf)
     vault.save(P('docs', 'data.json'), bundle, pw)
     if c:
         brief = build_brief(D, etfs, hold, names, trades, perf)
-        n = bq.load_all(c, D, *bq_rows(D, etfs, hold, names, trades, perf), brief)
+        n = bq.load_all(c, D, *bq_rows(D, etfs, hold, names, trades, perf), brief, house_view(D, etfs, hold, names, trades))
         print('BigQuery 적재', n)
     print('기준일', D, 'ETF', len(E), '보유행', len(F), '웹앱 보유', len(bundle['hold']), '못 받은 ETF', len(failed))
     output(updated='true', date=D)

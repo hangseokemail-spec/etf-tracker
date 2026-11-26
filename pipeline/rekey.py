@@ -16,7 +16,7 @@ new = os.environ.get('SITE_PASSWORD') or ''
 old = os.environ.get('SITE_PASSWORD_OLD') or ''
 if not new or new == old:
     sys.exit('새 비밀번호 시크릿(SITE_PASSWORD_NEW)이 아직 없어요.')
-files = [os.path.join(ROOT, 'docs', 'data.json')] + glob.glob(os.path.join(ROOT, 'data', '**', '*.json'), recursive=True)
+files = [os.path.join(ROOT, 'docs', 'data.json')] + glob.glob(os.path.join(ROOT, 'docs', 'days', '*.json')) + glob.glob(os.path.join(ROOT, 'data', '**', '*.json'), recursive=True)
 done = same = skip = 0
 for p in files:
     try:

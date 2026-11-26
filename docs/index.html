@@ -25,11 +25,24 @@ h2{font-size:17px;margin:0 0 4px}
 .scope{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted);background:var(--soft);border-radius:10px;padding:8px 12px}
 .scope b{color:var(--fg)}
 .linkbtn{font:inherit;font-size:13px;background:none;border:0;color:var(--acc2);cursor:pointer;padding:0;text-decoration:underline}
-/* 총평 */
-.brief h2{font-family:Georgia,"Noto Serif KR",serif;font-weight:400;font-size:24px;line-height:1.35;margin:4px 0 8px}
-.brief .lead{font-size:16px;font-weight:600;margin:0 0 10px}
-.brief p{margin:0 0 10px}
-.brief ul{margin:6px 0 0;padding-left:20px}.brief li{margin:4px 0}
+/* 기준일 달력 */
+.daybar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;position:relative;font-size:13px}
+.daybar .dbtn{font:inherit;font-size:14px;font-weight:600;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.daybar .nav{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+.daybar .nav:disabled{opacity:.35;cursor:default}
+.daybar .past{color:var(--acc);font-weight:600}
+.cal{position:absolute;top:40px;left:0;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px;width:300px}
+.cal .ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600}
+.cal .ch button{font:inherit;background:none;border:0;color:var(--fg);cursor:pointer;font-size:16px;padding:2px 8px}
+.cal .ch button:disabled{opacity:.3;cursor:default}
+.cal .g{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.cal .w{font-size:11.5px;color:var(--muted);padding:2px 0}
+.cal .d{font:inherit;font-size:13px;border:0;border-radius:8px;padding:7px 0;background:none;color:var(--muted);opacity:.45}
+.cal button.d{opacity:1;color:var(--fg);font-weight:600;background:var(--soft);cursor:pointer;position:relative}
+.cal button.d::after{content:'';position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--acc2)}
+.cal button.d.on{background:var(--acc);color:#fff}
+.cal button.d.on::after{background:#fff}
+.cal .cn{font-size:11.5px;color:var(--muted);margin-top:8px}
 .badge{display:inline-block;font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);margin-left:6px}
 /* 표 */
 .chart{position:relative;min-height:60px}
@@ -115,18 +128,26 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     <button class="btn ghost" id="forget">잠그기</button>
   </header>
   <nav class="tabs" role="tablist">
-    <button class="tab" data-tab="today" aria-selected="true">오늘</button>
+    <button class="tab" data-tab="today" aria-selected="true">성과</button>
     <button class="tab" data-tab="house" aria-selected="false">운용사별 뷰</button>
     <button class="tab" data-tab="consensus" aria-selected="false">합의 종목</button>
     <button class="tab" data-tab="map" aria-selected="false">공통점 지도</button>
     <button class="tab" data-tab="trades" aria-selected="false">매매·변화</button>
     <button class="tab" data-tab="etf" aria-selected="false">ETF 상세</button>
   </nav>
+  <div class="daybar" id="daybar" hidden>
+    <span class="muted">기준일</span>
+    <button class="nav" id="d-prev" aria-label="앞 기록일">◀</button>
+    <button class="dbtn" id="d-open" aria-haspopup="dialog"></button>
+    <button class="nav" id="d-next" aria-label="다음 기록일">▶</button>
+    <button class="linkbtn" id="d-latest" hidden>최신으로</button>
+    <span class="muted" id="d-note"></span>
+    <div class="cal" id="cal" hidden role="dialog" aria-label="기록일 고르기"></div>
+  </div>
   <div class="scope" id="scope" hidden></div>
 
-  <!-- 오늘: 총평 + 수익률 -->
+  <!-- 성과 -->
   <section class="sec" id="today">
-    <article class="card brief" id="brief"></article>
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:flex-start">
         <div><h2>성과</h2><p class="note" style="margin:0">미국 주식과 연관된 국내 상장 액티브 ETF. 수정종가(분배금 반영) 원화 누적 수익률이에요. 위 줄의 QQQ·SPY와 견줘 보세요.</p></div>
@@ -215,7 +236,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     <li>운용사·합의·지도는 '주식' 전략 ETF의 비중 0.05% 이상 종목만 써요. 커버드콜·옵션·재간접 ETF는 운용역의 종목 선택이 잘 안 드러나서 뺐어요.</li>
     <li>보유액 = ETF 순자산 × 비중. 운용사 비중 = 운용사 ETF들을 순자산으로 가중 평균한 비중.</li>
     <li>매매 추정: 전 기준일과 비교한 1좌당 보유 수량 변화(설정·환매에 흔들리지 않음). 국내 종목 금액은 비중 × 순자산으로 어림한 값.</li>
-    <li>총평: 매일 새벽 1시, 전날 마감 자료로 오퍼스 3명이 각자 읽고 맞춰 본 해석이에요. 의견이 갈리면 페이블이 정리해요. 투자 권유가 아니에요.</li></ul></details>
+    <li>기준일 달력: 보유 기록이 있는 날마다 그날의 보유·수익률이 저장돼요. 지난 날을 고르면 성과·운용사·합의·지도·ETF 상세가 그날 자료로 다시 계산되고, 매매·변화는 그날까지의 기록만 보여요. 투자 권유가 아니에요.</li></ul></details>
 </div>
 
 <script>
@@ -229,7 +250,8 @@ html.seoks .btn{background:var(--acc);color:#16264a}
   const PLAB = {'1D': '1일', '1W': '1주', '1M': '1달', '3M': '3달', 'YTD': '올해', '1Y': '1년', '3Y': '3년', '5Y': '5년'};
   const BENCH_REGION = {QQQ: '해외', SPY: '해외'};   // 미국 상황 추적용: QQQ·SPY만
   const KEY = 'etf-tracker-pw', PREF = 'etf-tracker-view';
-  let D = null, etfMap = null;
+  let D = null, etfMap = null, LATEST = null, PW = '';
+  const DAYS = new Map();   // 날짜별 조각 캐시
   const S = {tab: 'today', region: '해외', period: '3M', beat: '', all: false, sortP: '3M', ticker: null, house: null, etf: null, q: '', th: '', ta: ''};
 
   // ---------- 잠금 ----------
@@ -245,7 +267,8 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     $('err').textContent = '여는 중…';
     try {
       const env = await (await fetch('data.json', {cache: 'no-store'})).json();
-      D = await unseal(env, pw);
+      D = LATEST = await unseal(env, pw);
+      PW = pw;
     } catch (e) {
       $('err').textContent = '열지 못했어요. 비밀번호를 확인해 주세요.';
       try { localStorage.removeItem(KEY); } catch (_) {}
@@ -273,7 +296,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
   }
 
   // ---------- 도우미 ----------
-  const el = (tag, attrs, ...kids) => { const n = document.createElement(tag); if (attrs) for (const [k, v] of Object.entries(attrs)) { if (k === 'class') n.className = v; else if (k === 'on') for (const [ev, fn] of Object.entries(v)) n.addEventListener(ev, fn); else n.setAttribute(k, v); } for (const k of kids) if (k != null) n.append(k instanceof Node ? k : String(k)); return n; };
+  const el = (tag, attrs, ...kids) => { const n = document.createElement(tag); if (attrs) for (const [k, v] of Object.entries(attrs)) { if (k === 'class') n.className = v; else if (k === 'on') for (const [ev, fn] of Object.entries(v)) n.addEventListener(ev, fn); else if (v != null) n.setAttribute(k, v); } for (const k of kids) if (k != null) n.append(k instanceof Node ? k : String(k)); return n; };
   const td = (t, cls) => el('td', cls ? {class: cls} : null, t);
   const svgEl = (tag, attrs) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v); return n; };
   const nm = (t) => (D.names[t] || t);
@@ -391,18 +414,80 @@ html.seoks .btn{background:var(--acc);color:#16264a}
   const selEtf = (code) => { S.etf = code; go('etf'); };
   const selHouse = (h) => { S.house = h; go('house'); };
 
-  function init() {
+  function applyData() {
     etfMap = new Map(D.etfs.map((e) => [e.code, e]));
     const bw = new Map();
     for (const e of D.etfs) { const m = bw.get(e.house) || new Map(); m.set(e.brand, (m.get(e.brand) || 0) + e.aum + 1); bw.set(e.house, m); }
     BRAND = new Map([...bw].map(([h, m]) => [h, [...m].sort((a, b) => b[1] - a[1])[0][0]]));
+    const asofR = (Object.values(D.perf)[0] || {}).asof;
+    $('meta').textContent = D.past ? `지난 기록 보는 중 · 보유 ${md(D.meta.asof)} · 수익률 ${md(asofR)} 종가 기준`
+      : `보유 기준일 ${md(D.meta.asof)} · 수익률 ${md(asofR)} 종가 · 만든 시각 ${D.meta.made}`;
+  }
+
+  // ---------- 기준일(달력) ----------
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const daysAll = () => (LATEST.meta.days && LATEST.meta.days.length ? LATEST.meta.days : [LATEST.meta.asof]);
+  const dlab = (d) => { const x = new Date(d + 'T00:00:00'); return `${x.getFullYear()}. ${x.getMonth() + 1}. ${x.getDate()}. (${WD[x.getDay()]})`; };
+  let calYM = null;
+  function rDay() {
+    const days = daysAll(), i = days.indexOf(D.meta.asof);
+    $('daybar').hidden = false;
+    $('d-open').textContent = dlab(D.meta.asof) + ' ▾';
+    $('d-open').classList.toggle('past', !!D.past);
+    $('d-prev').disabled = i <= 0; $('d-next').disabled = i < 0 || i >= days.length - 1;
+    $('d-latest').hidden = !D.past;
+    $('d-note').textContent = D.past ? '이 날 보유·수익률로 모든 탭을 다시 계산했어요. 매매는 이 날까지의 기록만 보여요.' : `기록 ${days.length}일치 · 달력에서 지난 날을 고를 수 있어요.`;
+  }
+  function rCal() {
+    const days = new Set(daysAll()), box = $('cal');
+    const [y, m] = calYM;
+    const first = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate();
+    const ymk = (yy, mm) => `${yy}-${String(mm + 1).padStart(2, '0')}`;
+    const months = [...new Set(daysAll().map((d) => d.slice(0, 7)))].sort();
+    const cur = ymk(y, m);
+    const cells = [];
+    for (let i = 0; i < first.getDay(); i++) cells.push(el('span'));
+    for (let d = 1; d <= n; d++) {
+      const k = `${cur}-${String(d).padStart(2, '0')}`;
+      cells.push(days.has(k) ? el('button', {class: 'd' + (k === D.meta.asof ? ' on' : ''), 'aria-label': dlab(k), on: {click: () => { box.hidden = true; loadDay(k); }}}, String(d)) : el('span', {class: 'd'}, String(d)));
+    }
+    box.replaceChildren(
+      el('div', {class: 'ch'}, el('button', {'aria-label': '이전 달', disabled: cur <= months[0] ? '' : null, on: {click: () => { calYM = m ? [y, m - 1] : [y - 1, 11]; rCal(); }}}, '‹'),
+        el('span', null, `${y}년 ${m + 1}월`),
+        el('button', {'aria-label': '다음 달', disabled: cur >= months[months.length - 1] ? '' : null, on: {click: () => { calYM = m === 11 ? [y + 1, 0] : [y, m + 1]; rCal(); }}}, '›')),
+      el('div', {class: 'g'}, ...WD.map((w) => el('span', {class: 'w'}, w)), ...cells),
+      el('div', {class: 'cn'}, '점 찍힌 날 = 보유 기록이 있는 날. 누르면 그날로 모든 탭이 바뀌어요.'));
+    postHeight();
+  }
+  async function loadDay(day) {
+    if (!day || day === LATEST.meta.asof) D = LATEST;
+    else {
+      let snap = DAYS.get(day);
+      if (!snap) {
+        $('d-note').textContent = '그날 기록 여는 중…';
+        try { snap = await unseal(await (await fetch('days/' + day + '.json', {cache: 'no-store'})).json(), PW); DAYS.set(day, snap); }
+        catch (e) { $('d-note').textContent = '그날 기록을 열지 못했어요.'; return; }
+      }
+      D = {...LATEST, etfs: snap.etfs, perf: snap.perf, bench: snap.bench, hold: snap.hold, names: {...LATEST.names, ...snap.names},
+        trades: LATEST.trades.filter((t) => t.d <= day), meta: {...LATEST.meta, asof: day}, past: true};
+    }
+    applyData(); recompute(); render(); rDay(); postHeight();
+  }
+
+  function init() {
+    applyData();
+    $('d-open').addEventListener('click', () => { const c = $('cal'); if (c.hidden) { const x = new Date(D.meta.asof + 'T00:00:00'); calYM = [x.getFullYear(), x.getMonth()]; rCal(); } c.hidden = !c.hidden; postHeight(); });
+    $('d-prev').addEventListener('click', () => { const d = daysAll(), i = d.indexOf(D.meta.asof); if (i > 0) loadDay(d[i - 1]); });
+    $('d-next').addEventListener('click', () => { const d = daysAll(), i = d.indexOf(D.meta.asof); if (i >= 0 && i < d.length - 1) loadDay(d[i + 1]); });
+    $('d-latest').addEventListener('click', () => loadDay(null));
+    document.addEventListener('click', (e) => { if (!$('daybar').contains(e.target)) $('cal').hidden = true; });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('cal').hidden = true; });
+    rDay();
     try { Object.assign(S, JSON.parse(localStorage.getItem(PREF) || '{}')); } catch (_) {}
     if (!PER.includes(S.period)) S.period = '3M';
     S.region = '전체';   // 대상이 모두 미국 관련이라 지역 나눔 없음
     if (S.beat && !BENCH_REGION[S.beat]) S.beat = '';
     S.sortP = S.period;
-    const asofR = (Object.values(D.perf)[0] || {}).asof;
-    $('meta').textContent = `보유 기준일 ${md(D.meta.asof)} · 수익률 ${md(asofR)} 종가 · 매일 새벽 1시 총평 · 만든 시각 ${D.meta.made}`;
     $('f-period').replaceChildren(...PER.map((p) => el('option', {value: p}, PLAB[p])));
     $('f-period').value = S.period;
     $('f-period').addEventListener('change', (e) => { S.period = S.sortP = e.target.value; recompute(); render(); });
@@ -420,28 +505,8 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     go(['today', 'house', 'consensus', 'map', 'trades', 'etf'].includes(h) ? h : 'today');
   }
 
-  // ---------- 오늘: 총평 ----------
-  function rBrief() {
-    const c = D.commentary, box = $('brief');
-    if (!c) {
-      box.replaceChildren(el('div', {class: 'muted', style: 'font-size:12.5px'}, '오늘의 총평'), el('h2', null, '총평은 매일 새벽 1시에 올라와요'),
-        el('p', {class: 'muted'}, '오퍼스 3명이 보유 종목의 변화와 성과를 각자 읽고 맞춰 본 해석이 이 자리에 나와요. 의견이 갈리면 페이블이 정리해요.'));
-      return;
-    }
-    const body = Array.isArray(c.body) ? c.body : (c.body ? [c.body] : []);
-    const pts = Array.isArray(c.points) ? c.points : [];
-    box.replaceChildren(
-      el('div', {class: 'muted', style: 'font-size:12.5px'}, `${md(c.date)} 보유 기준 총평 · ${(c.made_at || '').slice(0, 16).replace('T', ' ')} 작성`, el('span', {class: 'badge'}, c.method || '협의체')),
-      el('h2', null, c.headline || '오늘의 총평'),
-      c.summary ? el('p', {class: 'lead'}, c.summary) : null,
-      ...body.map((p) => el('p', null, p)),
-      pts.length ? el('ul', null, ...pts.map((p) => el('li', null, p))) : null,
-      c.notes ? el('p', {class: 'note', style: 'margin-top:10px'}, c.notes) : null);
-  }
-
   // ---------- 오늘: 성과표 ----------
   function rToday() {
-    rBrief();
     document.querySelectorAll('#f-region button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S.region)));
     const bs = benchesFor(S.region);
     $('f-beat').replaceChildren(el('option', {value: ''}, '모든 ETF 보기'), ...bs.map((b) => el('option', {value: b}, `${beatLabel(b)} 이긴 ETF만`)));
@@ -470,10 +535,6 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     const top = [...h.w].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, v]) => `${nm(t)} ${nf1.format(v)}%`);
     return (th.length ? th.join('·') + ' 중심. ' : '') + (top.length ? '가장 크게 든 종목은 ' + top.join(', ') + '.' : '');
   }
-  function focusOf(h) {
-    const f = (D.commentary || {}).house_focus || {};
-    return f[h.house] || f[shortH(h.house)] || f[h.brand] || null;
-  }
   function houseFlows(house) {
     const m = new Map();
     for (const t of AGG.trades) {
@@ -488,21 +549,20 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     const box = $('hs-cards');
     if (!AGG.houses.length) { box.replaceChildren(el('div', {class: 'empty'}, '범위 안에 주식 전략 ETF가 없어요. 오늘 탭에서 범위를 넓혀 보세요.')); $('hs-detail').hidden = true; return; }
     box.replaceChildren(...AGG.houses.map((h) => {
-      const fx = focusOf(h);
       const fl = houseFlows(h.house).sort((a, b) => b.krw - a.krw);
       const buys = fl.filter((r) => r.krw > 0).slice(0, 2).map((r) => nm(r.t)), sells = fl.filter((r) => r.krw < 0).slice(-2).reverse().map((r) => nm(r.t));
       return el('button', {class: 'hcard' + (S.house === h.house ? ' on' : ''), on: {click: () => { S.house = S.house === h.house ? null : h.house; rHouse(); if (S.house) $('hs-detail').scrollIntoView({behavior: 'smooth', block: 'start'}); }}},
         el('div', {class: 'row', style: 'justify-content:space-between'}, el('span', null, el('span', {class: 'hn'}, brandOf(h.house)), ' ', el('span', {class: 'hm'}, shortH(h.house))), el('span', {class: 'hm'}, `ETF ${h.etfs.length}개 · ${nf0.format(h.aum)}억`)),
-        el('div', {class: 'hf'}, fx || autoFocus(h)),
+        el('div', {class: 'hf'}, autoFocus(h)),
         el('div', {class: 'chips'}, ...[...h.w].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t, v]) => el('span', {class: 'chip'}, `${nm(t)} ${nf1.format(v)}%`))),
-        (buys.length || sells.length) ? el('div', {class: 'hm'}, (buys.length ? '최근 산 것: ' + buys.join(', ') : '') + (buys.length && sells.length ? ' · ' : '') + (sells.length ? '판 것: ' + sells.join(', ') : '')) : null);
+        (buys.length || sells.length) ? el('div', {class: 'hm'}, (buys.length ? `${md(D.meta.asof)}까지 최근 산 것: ` + buys.join(', ') : '') + (buys.length && sells.length ? ' · ' : '') + (sells.length ? '판 것: ' + sells.join(', ') : '')) : null);
     }));
     const h = AGG.houses.find((x) => x.house === S.house);
     $('hs-detail').hidden = !h;
     if (!h) return;
     $('hs-title').textContent = hl(h.house);
     $('hs-sub').textContent = `${h.house} · 범위 안 주식 전략 ETF ${h.etfs.length}개 · 순자산 ${nf0.format(h.aum)}억`;
-    $('hs-focus').textContent = focusOf(h) || autoFocus(h);
+    $('hs-focus').textContent = autoFocus(h);
     const top = [...h.w].map(([t, w]) => ({t, w, eok: h.eok.get(t), ne: h.ne.get(t)})).sort((a, b) => b.w - a.w);
     bars($('hs-chart'), top.slice(0, 15), {aria: '운용사가 크게 든 종목', label: (r) => label(r.t), value: (r) => r.w, valueText: (r) => `${nf2.format(r.w)}%`,
       tip: (r) => `${nm(r.t)} · 비중 ${nf2.format(r.w)}% · 보유액 ${nf1.format(r.eok)}억 · 이 운용사 ETF ${r.ne}개가 보유`, onClick: (r) => selTicker(r.t)});

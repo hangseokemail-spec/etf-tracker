@@ -23,7 +23,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -46,12 +46,13 @@ jobs:
           KIS_ENV: ${{ secrets.KIS_ENV }}
           FORCE: ${{ github.event_name == 'push' || inputs.force == true }}
         run: |
+          export PYTHONUNBUFFERED=1
           if [ "$FORCE" = "true" ]; then python pipeline/run_actions.py --force; else python pipeline/run_actions.py; fi
       - name: 저장
         if: steps.run.outputs.updated == 'true'
         run: |
           git config user.name "etf-tracker-bot"
           git config user.email "etf-tracker-bot@users.noreply.github.com"
-          git add data docs/data.json
+          git add data docs/data.json docs/days
           git commit -q -m "수집 ${{ steps.run.outputs.date }}" || echo "바뀐 것 없음"
           for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q && break; sleep 7; done

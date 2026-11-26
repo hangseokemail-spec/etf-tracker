@@ -64,14 +64,23 @@ T_TRADE = [('date', 'DATE'), ('prev_date', 'DATE'), ('etf_code', 'STRING'), ('ke
 T_RET = [('asof', 'DATE'), ('code', 'STRING'), ('label', 'STRING'), ('r_1d', 'FLOAT'), ('r_1w', 'FLOAT'), ('r_1m', 'FLOAT'),
          ('r_3m', 'FLOAT'), ('r_ytd', 'FLOAT'), ('r_1y', 'FLOAT'), ('r_3y', 'FLOAT'), ('r_5y', 'FLOAT'), ('total_return', 'BOOLEAN')]
 T_BRIEF = [('date', 'DATE'), ('made_at', 'TIMESTAMP'), ('pack', 'STRING')]
+# 운용사별 뷰 — 날짜마다 한 줄씩 남겨 지난 날을 다시 본다
+T_HOUSE = [('date', 'DATE'), ('house', 'STRING'), ('brand', 'STRING'), ('n_etf', 'INT64'), ('aum_eok', 'FLOAT64'),
+           ('focus', 'STRING'), ('top', 'STRING'), ('buys', 'STRING'), ('sells', 'STRING'), ('etfs', 'STRING')]
 
 
 def iso(d):
     return d if '-' in d else '%s-%s-%s' % (d[:4], d[4:6], d[6:])
 
 
-def load_all(c, D, master, hold, trades, ret_rows, brief):
+def load_house_view(c, D, rows):
+    return replace_day(c, 'house_view', T_HOUSE, rows, 'date', D)
+
+
+def load_all(c, D, master, hold, trades, ret_rows, brief, house_rows=None):
     n = {}
+    if house_rows is not None:
+        n['house_view'] = load_house_view(c, D, house_rows)
     n['etf_master'] = replace_all(c, 'etf_master', T_MASTER, master)
     n['holdings'] = replace_day(c, 'holdings', T_HOLD, hold, 'date', D)
     n['trades'] = replace_all(c, 'trades', T_TRADE, trades) if trades else 0

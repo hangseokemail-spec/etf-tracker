@@ -10,14 +10,14 @@
 import argparse, csv, io, json, os, re, time, zipfile, collections, urllib.request
 
 UA = {'User-Agent': 'Mozilla/5.0 (personal research; daily once)'}
-def get(url, enc='utf-8', retries=6):
+def get(url, enc='utf-8', retries=4):
     for i in range(retries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
                 b = r.read()
                 return b if enc is None else b.decode(enc, errors='replace')
         except Exception:
-            time.sleep(min(60, 3 * 2 ** i))   # 3, 6, 12, 24, 48초 쉬고 다시
+            time.sleep(min(30, 3 * 2 ** i))   # 3, 6, 12, 24초 쉬고 다시
     raise RuntimeError('fetch failed: ' + url)
 
 def etf_list():

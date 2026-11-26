@@ -138,12 +138,14 @@ def perf(series, asof=None):
     return out
 
 
-def compute(store, codes):
-    """{code: {'asof':날짜, 기간: %}} + 벤치마크."""
+def compute(store, codes, asof=None):
+    """{code: {'asof':날짜, 기간: %}} + 벤치마크. asof를 주면 그날 종가까지만 쓴다(지난 날 다시 보기)."""
     px, dv = store.get('px', {}), store.get('dv', {})
     res = {}
     for code in set(codes) | set(BENCH.values()):
         s = tr_series(px.get(code, {}), None)   # 수정주가에 분배가 이미 들어 있음
+        if s and asof:
+            s = [x for x in s if x[0] <= asof]
         if s:
             r = perf(s)
             r['asof'] = s[-1][0]
