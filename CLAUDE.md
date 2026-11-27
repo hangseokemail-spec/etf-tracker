@@ -59,6 +59,7 @@
 
 - 총평 협의체 예약 `trig_01RanUL2TZiZFeb5FrpppuHz`(화~토 00:07)는 2026-11-26에 껐다. 다른 예약이 commentary 표를 읽고 있었다면 이제 새 행이 없다.
 - 깃허브 정기 실행은 늦거나 빠질 수 있다(11/25 04:10분 실행이 안 돌아 손으로 돌림). 그래서 밤 수집을 두 번 건다. 11/26 아침 수집은 50분 한도에 걸려 취소됐다(로그가 안 찍혀 원인 불명) → 출력 즉시 찍기(PYTHONUNBUFFERED), 요청 재시도 줄임, 한도 80분. 같은 `repo-write` 묶음에서 기다리던 실행은 새 실행이 오면 취소된다.
+- 11/26 밤에는 깃허브 정기 실행이 계정 전체에서 6~9시간 밀렸다(19:07 백필 → 04:29, 23:10 수집 → 07:57, 06:46 수집 → 12:49). 11/26 기준 자료는 11/27 09:25에야 들어왔다. 그중 07:57 실행은 보유 수집(`collect_active_etf.py`) 단계에서 응답 없이 78분 멈춰 한도로 취소됐다 → 이 단계는 20분 넘으면 끊고 한 번만 다시 한다(`run_actions.py`).
 - 손으로 돌리는 법:
   - `.github/triggers/<collect|publish|backfill|check|rekey|probe-sites>` 파일에 시각을 써서 푸시한다. collect는 푸시로 돌리면 강제 수집이다.
   - 또는 REST로 `gh api -X POST repos/hangseokemail-spec/etf-tracker/actions/workflows/collect.yml/dispatches -f ref=main -f 'inputs[force]=false'`.

@@ -534,7 +534,18 @@ def main():
         output(updated='true', date=pdate)
         return
     tmp = tempfile.mkdtemp()
-    subprocess.run([sys.executable, '-I', os.path.join(HERE, 'collect_active_etf.py'), '--out', tmp, '--sleep', str(a.sleep)], check=True)
+    # 보통 5~7분. 11/27 07:57 실행은 이 단계에서 응답 없이 78분 멈춰 한도로 취소됐다 → 20분 넘으면 끊고 한 번만 다시
+    for attempt in (1, 2):
+        try:
+            subprocess.run([sys.executable, '-I', os.path.join(HERE, 'collect_active_etf.py'), '--out', tmp, '--sleep', str(a.sleep)],
+                           check=True, timeout=1200)
+            break
+        except subprocess.TimeoutExpired:
+            print('보유 수집 20분 넘어 끊음(%d번째)' % attempt)
+            if attempt == 2:
+                raise
+            for f in glob.glob(os.path.join(tmp, '*')):
+                os.remove(f)
     D = sorted(glob.glob(os.path.join(tmp, 'dim_etf_*.csv')))[-1][-14:-4]
     if pdate and D < pdate:
         print('NO_UPDATE (더 옛날 자료)')
