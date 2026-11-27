@@ -30,6 +30,7 @@ sys.path.insert(0, HERE)
 import vault  # noqa: E402
 import returns as RT  # noqa: E402
 import bq  # noqa: E402
+import ai as AI  # noqa: E402
 import hist_merge  # noqa: E402
 from kis import KIS, num  # noqa: E402
 
@@ -209,7 +210,8 @@ def etf_rows(E):
                         region=e.get('region') or ('해외' if '미국' in e['etf_name'] else '국내'),
                         index=e.get('base_index'), aum=round((f(e.get('total_nav_krw')) or 0) / 1e8),
                         n=int(f(e.get('holdings_count')) or 0), fee=f(e.get('total_fee_pct')),
-                        listed=e.get('listed_date'), signal=sig, cu=int(f(e.get('cu_size_est')) or 0), cu_src=e.get('cu_src', '추정')))
+                        listed=e.get('listed_date'), signal=sig, cu=int(f(e.get('cu_size_est')) or 0), cu_src=e.get('cu_src', '추정'),
+                        themes=e.get('themes') or [], rule=e.get('strategy_rule')))
     out.sort(key=lambda x: -x['aum'])
     return out
 
@@ -242,7 +244,7 @@ def save_day(pw, D, etfs, hold, names, perf):
     used = {t for _, t, _, _ in hold}
     snap = dict(asof=D, etfs=etfs, perf={c: perf[c] for c in codes if c in perf},
                 bench={lab: perf.get(code) for lab, code in RT.BENCH.items()}, hold=hold,
-                names={t: names.get(t, t) for t in used})
+                names={t: names.get(t, t) for t in used}, ai=AI.bundle_part(pw, D))
     os.makedirs(P('docs', 'days'), exist_ok=True)
     vault.save(P('docs', 'days', '%s.json' % D), snap, pw)
 
@@ -285,6 +287,10 @@ def house_view(D, etfs, hold, names, trades):
                          etfs=json.dumps([[x['code'], x['name'], x['aum']] for x in sorted(h['etfs'], key=lambda x: -x['aum'])], ensure_ascii=False)))
     rows.sort(key=lambda r: -r['aum_eok'])
     return rows
+
+
+def AI_load(pw, c, D):
+    return bq.load_ai(c, D, AI.bq_rows(pw, D), AI.notes(pw)['class'])
 
 
 def build_bundle(D, etfs, hold, names, trades, series, note, kis_note, perf):
@@ -441,12 +447,29 @@ def update_returns(k, pw, codes, today):
     return RT.compute(store, codes), note
 
 
-def publish(pw, perf=None, kis_note=''):
+def ai_catchup(pw, state, force=False):
+    """AI 설정이 있으면 분류 안 된 ETF를 분류하고(그날 원자료로) 상태에 반영한다."""
+    if not AI.config(pw):
+        return False
+    D = state['date']
+    day = vault.load(P('data', 'daily', '%s.json' % D), pw, None) or {}
+    names = dict(state['names'])
+    for r in day.get('security') or []:
+        names.setdefault(r['ticker'], r['name_kr'] or r['name_en'])
+    n = AI.classify(pw, state['etfs'], day.get('pdf') or [], names, force=force)
+    ch = AI.apply_class(pw, state['etfs'])
+    if n or ch:
+        vault.save(P('data', 'state.json'), state, pw)
+    return bool(n or ch)
+
+
+def publish(pw, perf=None, kis_note='', ai_force=False):
     """저장된 상태로 사이트 묶음만 다시 만든다(수익률만 바뀐 날)."""
     state = vault.load(P('data', 'state.json'), pw)
     if not state:
         return
     D = state['date']
+    ai_catchup(pw, state)
     trades = with_site_trades(pw, state['etfs'], state['names'], vault.load(P('data', 'trades.json'), pw, []))
     series = vault.load(P('data', 'series.json'), pw, {'dates': [], 'rows': {}})
     etfs = etf_rows(state['etfs'])
@@ -456,11 +479,17 @@ def publish(pw, perf=None, kis_note=''):
     if perf is None:
         store = vault.load(P('data', 'prices.json'), pw, {})
         perf = RT.compute(store, [x['code'] for x in etfs])
+    hv = house_view(D, etfs, hold, state['names'], trades)
+    if AI.summarize(pw, D, hv, force=ai_force):
+        c = bq.client()
+        if c:
+            print('BigQuery AI', AI_load(pw, c, D))
     store = vault.load(P('data', 'prices.json'), pw, {})
     save_day(pw, D, etfs, hold, state['names'], RT.compute(store, [x['code'] for x in etfs], D.replace('-', '')))
     old = vault.load(P('docs', 'data.json'), pw, {}) or {}
     bundle = build_bundle(D, etfs, hold, state['names'], trades, series, (old.get('meta') or {}).get('note', ''),
                           kis_note or (old.get('meta') or {}).get('kis', ''), perf)
+    bundle['ai'] = AI.bundle_part(pw, D)
     vault.save(P('docs', 'data.json'), bundle, pw)
     print('사이트 묶음', D, 'ETF', len(etfs), '날짜', len(bundle['meta']['days']))
 
@@ -481,6 +510,7 @@ def snapshots(pw):
             continue
         D = day['date']
         E = [e for e in day['etf'] if e['etf_code'] in keep]
+        AI.apply_class(pw, E)
         for r in day.get('security') or []:
             names.setdefault(r['ticker'], r['name_kr'] or r['name_en'])
         etfs = etf_rows(E)
@@ -496,6 +526,7 @@ def main():
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--publish', action='store_true', help='수집 없이 수익률만 반영')
     ap.add_argument('--snapshots', action='store_true', help='지난 수집일 하루치 조각·운용사 뷰 다시 만들기')
+    ap.add_argument('--ai', action='store_true', help='AI 설정이 바뀐 뒤: 분류 안 된 ETF 분류·오늘 운용사 요약 다시 쓰기')
     ap.add_argument('--sleep', type=float, default=0.45)
     a = ap.parse_args()
     pw = os.environ.get('SITE_PASSWORD') or ''
@@ -506,6 +537,10 @@ def main():
         snapshots(pw)
         publish(pw)
         output(updated='true', date='snapshots')
+        return
+    if a.ai:
+        publish(pw, ai_force=True)
+        output(updated='true', date='ai')
         return
     if a.publish:
         publish(pw)
@@ -558,6 +593,9 @@ def main():
     kis_note = kis_enrich(k, E, F) if k else kmsg
     print(kis_note)
     fx = f(E[0]['fx_usdkrw']) or 0
+    if AI.config(pw):   # 새로 나온 ETF 분류(AI) → 전략 바꾸기. 예전에 분류한 것은 저장된 결과를 쓴다
+        AI.classify(pw, E, F, {r['ticker']: (r['name_kr'] or r['name_en']) for r in S})
+        print('AI 분류로 전략 바뀐 ETF', AI.apply_class(pw, E))
     EQ = {e['etf_code'] for e in E if e['strategy'] == '주식'}
     cur = positions(F, EQ)
     fp = os.path.join(tmp, 'failed_codes.txt')
@@ -595,14 +633,19 @@ def main():
     hold = hold_rows(etfs, cur)
     trades = with_site_trades(pw, E, names, trades)
     c = bq.client()
+    hv = house_view(D, etfs, hold, names, trades)
+    AI.summarize(pw, D, hv)
     store = vault.load(P('data', 'prices.json'), pw, {})
     save_day(pw, D, etfs, hold, names, RT.compute(store, [x['code'] for x in etfs], D.replace('-', '')))
     bundle = build_bundle(D, etfs, hold, names, trades, series, note, kis_note, perf)
+    bundle['ai'] = AI.bundle_part(pw, D)
     vault.save(P('docs', 'data.json'), bundle, pw)
     if c:
         brief = build_brief(D, etfs, hold, names, trades, perf)
-        n = bq.load_all(c, D, *bq_rows(D, etfs, hold, names, trades, perf), brief, house_view(D, etfs, hold, names, trades))
+        n = bq.load_all(c, D, *bq_rows(D, etfs, hold, names, trades, perf), brief, hv)
         print('BigQuery 적재', n)
+        if AI.config(pw):
+            print('BigQuery AI', AI_load(pw, c, D))
     print('기준일', D, 'ETF', len(E), '보유행', len(F), '웹앱 보유', len(bundle['hold']), '못 받은 ETF', len(failed))
     output(updated='true', date=D)
 

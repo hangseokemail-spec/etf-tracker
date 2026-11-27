@@ -89,6 +89,15 @@ details{font-size:13px;color:var(--muted)}details li{margin:4px 0}summary{cursor
 .lock{max-width:420px;margin:12vh auto;padding:0 16px}
 .lock .card{display:flex;flex-direction:column;gap:12px}
 .btn{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:var(--fg);color:var(--bg);cursor:pointer}
+.aid{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--fg);width:min(520px,94vw);box-shadow:var(--shadow)}
+.aid::backdrop{background:rgba(0,0,0,.35)}
+.aid form{padding:18px;display:flex;flex-direction:column;gap:10px}
+.aid label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.aid input[type=password],.aid input[type=text],.aid select,.aid textarea{font:inherit;font-size:14px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.aid textarea{font-size:11px;height:70px;word-break:break-all}
+.aid .st{font-size:13px;background:var(--soft);border-radius:8px;padding:8px 10px;line-height:1.6}
+.aid .bt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.aitag{font-size:10.5px;color:var(--acc2);border:1px solid var(--acc2);border-radius:5px;padding:0 5px;margin-right:5px;vertical-align:1px}
 .btn.ghost{background:none;color:var(--muted);border:1px solid var(--line);padding:6px 10px;font-size:12px}
 .err{color:var(--bad);font-size:13px;min-height:1em}
 .empty{padding:14px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:13.5px}
@@ -125,7 +134,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
 <div class="wrap" id="app" hidden>
   <header class="row" style="justify-content:space-between;align-items:flex-end">
     <div><h1>액티브 ETF 트래커</h1><div class="meta" id="meta"></div></div>
-    <button class="btn ghost" id="forget">잠그기</button>
+    <div class="row" style="gap:6px"><button class="btn ghost" id="ai-open" aria-haspopup="dialog">AI 설정</button><button class="btn ghost" id="forget">잠그기</button></div>
   </header>
   <nav class="tabs" role="tablist">
     <button class="tab" data-tab="today" aria-selected="true">성과</button>
@@ -239,6 +248,40 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     <li>기준일 달력: 보유 기록이 있는 날마다 그날의 보유·수익률이 저장돼요. 지난 날을 고르면 성과·운용사·합의·지도·ETF 상세가 그날 자료로 다시 계산되고, 매매·변화는 그날까지의 기록만 보여요. 투자 권유가 아니에요.</li></ul></details>
 </div>
 
+<dialog class="aid" id="ai-dlg" aria-labelledby="ai-h">
+  <form method="dialog" id="ai-form">
+    <h2 id="ai-h" style="margin:0">AI 설정</h2>
+    <div class="st" id="ai-st"></div>
+    <label class="f">Claude API 키
+      <input type="password" id="ai-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+    </label>
+    <label class="f">모델
+      <select id="ai-model">
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 — 추천(글 품질·비용 균형)</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 — 가장 싸고 빠름</option>
+        <option value="claude-opus-5-5">Claude Opus 5.5 — 더 깊게, 비용 높음</option>
+        <option value="claude-fable-5-2">Claude Fable 5.2 — 가장 높은 등급, 비용 가장 높음</option>
+        <option value="">직접 입력…</option>
+      </select>
+      <input type="text" id="ai-model-x" placeholder="모델 이름(예: claude-sonnet-5-5)" hidden spellcheck="false">
+    </label>
+    <label class="note" style="margin:0"><input type="checkbox" id="ai-house" checked> 운용사별 뷰 카드 요약 쓰기(새 보유 자료가 들어온 날마다 한 번)</label>
+    <label class="note" style="margin:0"><input type="checkbox" id="ai-cls" checked> 새로 나온 ETF 분류하기(전략·테마, 한 ETF에 한 번)</label>
+    <p class="note" style="margin:0">'저장'을 누르면 키가 이 앱의 공개키로 잠긴 채 깃허브 '새 파일' 화면이 열려요. 거기서 초록 <b>Commit changes</b>를 한 번 누르면 몇 분 뒤 액션이 받아서 바로 오늘 요약을 써요. 키는 이 기기에 남지 않고, 사이트 비밀번호로 잠겨 저장돼요. Anthropic 콘솔에서 이 키에 월 사용 한도를 걸어 두면 더 안전해요. 모델만 바꿀 때는 키 칸을 비워 두세요.</p>
+    <div id="ai-out" hidden>
+      <p class="note" style="margin:0">깃허브 화면이 안 열렸으면: 저장소 <b>data/inbox/</b>에 아래 이름으로 새 파일을 만들고 내용을 붙여 넣어 커밋하세요.</p>
+      <input type="text" id="ai-fn" readonly>
+      <textarea id="ai-txt" readonly></textarea>
+    </div>
+    <div class="err" id="ai-err"></div>
+    <div class="bt">
+      <button type="button" class="btn ghost" id="ai-off">AI 끄기</button>
+      <button type="button" class="btn ghost" id="ai-close">닫기</button>
+      <button type="button" class="btn" id="ai-save">저장</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -282,6 +325,66 @@ html.seoks .btn{background:var(--acc);color:#16264a}
   $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') open($('pw').value, $('remember').checked); });
   $('forget').addEventListener('click', () => { try { localStorage.removeItem(KEY); } catch (_) {} location.reload(); });
   try { const saved = localStorage.getItem(KEY); if (saved) open(saved, true); } catch (_) {}
+
+  // ---------- AI 설정(키·모델) → 공개키 봉인 → 깃허브 새 파일 화면 ----------
+  // 공개키 = pipeline/inbox_pub.pem(우편함). 키를 다시 만들면 이 값도 바꾼다.
+  const INBOX_PUB = 'MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAt5bRPd5r1REPBb9dPPby1692WYzB4P2x7jqlvpVs86NivKGLqoHI3XkUuUPC3SvppNQbcSCOJcLfQNFG8z4a+M960arRCkfTWV/jAcvMORPgoPJhnW7PKC8a/X9zfcRDLwPyw08dCV9htUWo7xU4GT7v8vH6hqDeMwvHqBm0vq8KPPQyDjFFlnyoj5Ac7VaI/9xDvfIGRxigL250kxosG5cG9oKEX2tbRjiLPE7Kufgf2SMLhxjQhycv2HLpRmmd0ZKUYtL+NC6EcSwGDHupsdY5GOk8Bv2tF/wyWHpCKkAkcWfUO1V9DjzY4ipx/WcVZvwNR6Op0u8hNTNh0TTWudZwn6a7HPsZERI6ij9FDGy5VYlHtHEFjDal/Tn8zPBs8b+Gs2oS2TIcxZegqZYEXPpmv0NXY78N8IosnRX5zpCkMYza+oeRVKjXI379dJTugecrGioNdw1TmyUD7c/QiodoMXCH4c9l1AvAo3qs1/uFe9l7oRaAojfFWxp6NzzXAgMBAAE=';
+  const REPO_NEW = 'https://github.com/hangseokemail-spec/etf-tracker/new/main/data/inbox';
+  const enc64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  async function sealInbox(obj) {
+    const pub = await crypto.subtle.importKey('spki', b64(INBOX_PUB), {name: 'RSA-OAEP', hash: 'SHA-256'}, false, ['encrypt']);
+    const raw = await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    const aes = await crypto.subtle.generateKey({name: 'AES-GCM', length: 256}, true, ['encrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, aes, raw);
+    const ek = await crypto.subtle.encrypt({name: 'RSA-OAEP'}, pub, await crypto.subtle.exportKey('raw', aes));
+    return {v: 1, ek: enc64(ek), iv: enc64(iv), ct: enc64(ct)};
+  }
+  function aiStatus() {
+    const st = (LATEST && LATEST.ai && LATEST.ai.status) || null;
+    if (!st || !st.has_key) return '아직 AI가 꺼져 있어요. 키를 넣고 저장하면 켜져요.';
+    const lines = [`${st.on ? '켜짐' : '꺼짐'} · 모델 ${st.model} · 설정 ${st.set_at || '—'}`];
+    if (st.last) lines.push(`마지막 운용사 요약: ${md(st.last.date)} 기준 ${st.last.n_house}곳 (${st.last.at}${st.last.tok_in ? ` · 토큰 ${nf0.format(st.last.tok_in)}+${nf0.format(st.last.tok_out)}` : ''})`);
+    if (st.err) lines.push('⚠ ' + st.err);
+    return lines.join('\n');
+  }
+  function aiOpen() {
+    const st = (LATEST && LATEST.ai && LATEST.ai.status) || {};
+    $('ai-st').style.whiteSpace = 'pre-line'; $('ai-st').textContent = aiStatus();
+    $('ai-key').value = ''; $('ai-key').placeholder = st.has_key ? '저장된 키가 있어요 — 바꿀 때만 넣으세요' : 'sk-ant-…';
+    const known = [...$('ai-model').options].map((o) => o.value).filter(Boolean);
+    const m = st.model || 'claude-sonnet-5-5';
+    $('ai-model').value = known.includes(m) ? m : ''; $('ai-model-x').hidden = known.includes(m); $('ai-model-x').value = known.includes(m) ? '' : m;
+    $('ai-house').checked = st.house !== false; $('ai-cls').checked = st.classify !== false;
+    $('ai-out').hidden = true; $('ai-err').textContent = '';
+    $('ai-dlg').showModal();
+  }
+  async function aiSend(cfg) {
+    $('ai-err').textContent = '잠그는 중…';
+    try {
+      const sealed = JSON.stringify(await sealInbox({ai: cfg}));
+      const ts = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+      const fn = `ai-${ts}.sealed.json`;
+      $('ai-fn').value = fn; $('ai-txt').value = sealed; $('ai-out').hidden = false;
+      $('ai-key').value = '';
+      window.open(`${REPO_NEW}?filename=${encodeURIComponent(fn)}&value=${encodeURIComponent(sealed)}`, '_blank', 'noopener');
+      $('ai-err').textContent = '깃허브 화면에서 Commit changes를 눌러 주세요. 몇 분 뒤 이 화면을 새로 열면 상태가 바뀌어 있어요.';
+    } catch (e) { $('ai-err').textContent = '잠그지 못했어요. 브라우저가 너무 오래된 것 같아요(최신 크롬·사파리에서 해 주세요).'; }
+  }
+  $('ai-open').addEventListener('click', aiOpen);
+  $('ai-close').addEventListener('click', () => $('ai-dlg').close());
+  $('ai-model').addEventListener('change', (e) => { $('ai-model-x').hidden = !!e.target.value; });
+  $('ai-save').addEventListener('click', () => {
+    const key = $('ai-key').value.trim(), model = $('ai-model').value || $('ai-model-x').value.trim();
+    const st = (LATEST && LATEST.ai && LATEST.ai.status) || {};
+    if (!model) { $('ai-err').textContent = '모델 이름을 넣어 주세요.'; return; }
+    if (!key && !st.has_key) { $('ai-err').textContent = 'API 키를 넣어 주세요.'; return; }
+    if (key && !/^sk-ant-/.test(key)) { $('ai-err').textContent = 'Claude API 키는 sk-ant- 로 시작해요. 다시 확인해 주세요.'; return; }
+    const cfg = {model, house: $('ai-house').checked, classify: $('ai-cls').checked, off: false};
+    if (key) cfg.key = key;
+    aiSend(cfg);
+  });
+  $('ai-off').addEventListener('click', () => aiSend({off: true}));
 
   // ---------- 끼워 넣기: 내용 높이를 부모 창에 알림 ----------
   const EMBED = document.documentElement.classList.contains('embed') && window.parent !== window;
@@ -469,7 +572,8 @@ html.seoks .btn{background:var(--acc);color:#16264a}
         catch (e) { $('d-note').textContent = '그날 기록을 열지 못했어요.'; return; }
       }
       D = {...LATEST, etfs: snap.etfs, perf: snap.perf, bench: snap.bench, hold: snap.hold, names: {...LATEST.names, ...snap.names},
-        trades: LATEST.trades.filter((t) => t.d <= day), meta: {...LATEST.meta, asof: day}, past: true};
+        trades: LATEST.trades.filter((t) => t.d <= day), meta: {...LATEST.meta, asof: day}, past: true,
+        ai: {...(LATEST.ai || {}), house: (snap.ai && snap.ai.house) || {}, house_model: snap.ai && snap.ai.house_model}};
     }
     applyData(); recompute(); render(); rDay(); postHeight();
   }
@@ -530,11 +634,12 @@ html.seoks .btn{background:var(--acc);color:#16264a}
   const THEMES = ['AI', '반도체', '바이오', '헬스케어', '배당', '로봇', '휴머노이드', '우주', '방산', '전력', '인프라', '테크', '성장', '가치', '소비', '플랫폼', '2차전지', '신재생', '밸류업', '코스닥', '코스피', '나스닥', 'S&P500', '양자', '조선', '자율주행', '금융', '컬처', '차이나', '인도', '일본', '중소형', '주주'];
   function autoFocus(h) {
     const cnt = new Map();
-    for (const e of h.etfs) for (const k of THEMES) if (e.name.includes(k)) cnt.set(k, (cnt.get(k) || 0) + e.aum);
+    for (const e of h.etfs) for (const k of (e.themes && e.themes.length ? e.themes : THEMES.filter((t) => e.name.includes(t)))) cnt.set(k, (cnt.get(k) || 0) + e.aum);
     const th = [...cnt].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
     const top = [...h.w].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, v]) => `${nm(t)} ${nf1.format(v)}%`);
     return (th.length ? th.join('·') + ' 중심. ' : '') + (top.length ? '가장 크게 든 종목은 ' + top.join(', ') + '.' : '');
   }
+  const aiHouse = (house) => (D.ai && D.ai.house && D.ai.house[house]) || '';
   function houseFlows(house) {
     const m = new Map();
     for (const t of AGG.trades) {
@@ -553,7 +658,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
       const buys = fl.filter((r) => r.krw > 0).slice(0, 2).map((r) => nm(r.t)), sells = fl.filter((r) => r.krw < 0).slice(-2).reverse().map((r) => nm(r.t));
       return el('button', {class: 'hcard' + (S.house === h.house ? ' on' : ''), on: {click: () => { S.house = S.house === h.house ? null : h.house; rHouse(); if (S.house) $('hs-detail').scrollIntoView({behavior: 'smooth', block: 'start'}); }}},
         el('div', {class: 'row', style: 'justify-content:space-between'}, el('span', null, el('span', {class: 'hn'}, brandOf(h.house)), ' ', el('span', {class: 'hm'}, shortH(h.house))), el('span', {class: 'hm'}, `ETF ${h.etfs.length}개 · ${nf0.format(h.aum)}억`)),
-        el('div', {class: 'hf'}, autoFocus(h)),
+        aiHouse(h.house) ? el('div', {class: 'hf'}, el('span', {class: 'aitag'}, 'AI'), aiHouse(h.house)) : el('div', {class: 'hf'}, autoFocus(h)),
         el('div', {class: 'chips'}, ...[...h.w].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t, v]) => el('span', {class: 'chip'}, `${nm(t)} ${nf1.format(v)}%`))),
         (buys.length || sells.length) ? el('div', {class: 'hm'}, (buys.length ? `${md(D.meta.asof)}까지 최근 산 것: ` + buys.join(', ') : '') + (buys.length && sells.length ? ' · ' : '') + (sells.length ? '판 것: ' + sells.join(', ') : '')) : null);
     }));
@@ -562,7 +667,9 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     if (!h) return;
     $('hs-title').textContent = hl(h.house);
     $('hs-sub').textContent = `${h.house} · 범위 안 주식 전략 ETF ${h.etfs.length}개 · 순자산 ${nf0.format(h.aum)}억`;
-    $('hs-focus').textContent = autoFocus(h);
+    const ah = aiHouse(h.house);
+    $('hs-focus').replaceChildren(...(ah ? [el('span', {class: 'aitag'}, 'AI'), ah, el('div', {class: 'note', style: 'margin:6px 0 0'},
+      `AI 요약(${D.ai.house_model || ''}, 그날 전체 범위 기준). 숫자로 본 요약: ${autoFocus(h)}`)] : [autoFocus(h)]));
     const top = [...h.w].map(([t, w]) => ({t, w, eok: h.eok.get(t), ne: h.ne.get(t)})).sort((a, b) => b.w - a.w);
     bars($('hs-chart'), top.slice(0, 15), {aria: '운용사가 크게 든 종목', label: (r) => label(r.t), value: (r) => r.w, valueText: (r) => `${nf2.format(r.w)}%`,
       tip: (r) => `${nm(r.t)} · 비중 ${nf2.format(r.w)}% · 보유액 ${nf1.format(r.eok)}억 · 이 운용사 ETF ${r.ne}개가 보유`, onClick: (r) => selTicker(r.t)});
@@ -659,7 +766,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     $('e-sel').value = S.etf;
     const e = etfMap.get(S.etf);
     const f = (l, v) => el('div', null, el('div', {class: 'fl'}, l), el('div', {class: 'fv'}, v == null || v === '' ? '—' : v));
-    $('e-facts').replaceChildren(f('운용사', e.house), f('구분', `${e.region} · ${e.strategy}`), f('순자산', `${nf0.format(e.aum)}억`),
+    $('e-facts').replaceChildren(f('운용사', e.house), f('구분', `${e.region} · ${e.strategy}` + (e.rule && e.rule !== e.strategy ? ` (AI 분류 · 규칙으로는 ${e.rule})` : '')), f('테마(AI)', (e.themes || []).join(' · ') || null), f('AI 근거', ((D.ai && D.ai.cls && D.ai.cls[e.code]) || {}).why || null), f('순자산', `${nf0.format(e.aum)}억`),
       f('구성종목', `${e.n}개`), f('총보수', e.fee == null ? '—' : `${e.fee}%`), f('상장일', e.listed), f('비교지수', e.index), f('CU', e.cu ? `${nf0.format(e.cu)}좌 (${e.cu_src})` : '—'), f('코드', e.code));
     const bl = ['QQQ', 'SPY'];
     $('e-phead').replaceChildren(el('th', null, ''), ...PER.map((p) => el('th', {class: 'num'}, PLAB[p])));

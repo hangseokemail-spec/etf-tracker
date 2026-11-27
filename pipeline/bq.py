@@ -69,6 +69,25 @@ T_HOUSE = [('date', 'DATE'), ('house', 'STRING'), ('brand', 'STRING'), ('n_etf',
            ('focus', 'STRING'), ('top', 'STRING'), ('buys', 'STRING'), ('sells', 'STRING'), ('etfs', 'STRING')]
 
 
+# AI 해석(pipeline/ai.py) — 운용사 카드 요약은 날짜마다, 새 ETF 분류는 통째로
+T_AI_HOUSE = [('date', 'DATE'), ('kind', 'STRING'), ('key', 'STRING'), ('model', 'STRING'), ('text', 'STRING'), ('made_at', 'TIMESTAMP')]
+T_AI_CLASS = [('etf_code', 'STRING'), ('strategy', 'STRING'), ('rule', 'STRING'), ('themes', 'STRING'), ('us', 'BOOLEAN'),
+              ('why', 'STRING'), ('model', 'STRING'), ('at', 'STRING')]
+
+
+def load_ai(c, D, house_rows, cls):
+    n = {}
+    try:
+        n['ai_house'] = replace_day(c, 'ai_house', T_AI_HOUSE, house_rows, 'date', D)
+        if cls:
+            n['ai_class'] = replace_all(c, 'ai_class', T_AI_CLASS, [
+                dict(etf_code=k, strategy=v.get('strategy'), rule=v.get('rule'), themes=json.dumps(v.get('themes') or [], ensure_ascii=False),
+                     us=v.get('us'), why=v.get('why'), model=v.get('model'), at=v.get('at')) for k, v in cls.items()])
+    except Exception as e:
+        print('BigQuery AI 적재 실패:', type(e).__name__)
+    return n
+
+
 def iso(d):
     return d if '-' in d else '%s-%s-%s' % (d[:4], d[4:6], d[6:])
 

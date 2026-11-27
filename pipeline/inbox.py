@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import vault  # noqa: E402
+import ai as AI  # noqa: E402
 
 PUB = os.path.join(HERE, 'inbox_pub.pem')
 PRIV = os.path.join(ROOT, 'data', 'inbox_key.json')
@@ -80,11 +81,22 @@ def open_box():
         return
     priv = serialization.load_pem_private_key(vault.load(PRIV, pw)['pem'].encode(), password=None)
     d = base64.b64decode
-    n_etf = n_day = 0
+    n_etf = n_day = n_ai = 0
     for p in files:
         env = json.load(open(p))
-        key = priv.decrypt(d(env['ek']), OAEP)
-        obj = json.loads(gzip.decompress(AESGCM(key).decrypt(d(env['iv']), d(env['ct']), None)))
+        try:
+            key = priv.decrypt(d(env['ek']), OAEP)
+            obj = json.loads(gzip.decompress(AESGCM(key).decrypt(d(env['iv']), d(env['ct']), None)))
+        except Exception as ex:   # 다른 공개키로 봉인했거나 깨진 파일 → 지우고 넘어감(내용은 찍지 않음)
+            print('우편함 파일을 못 열었어요:', os.path.basename(p), type(ex).__name__)
+            os.remove(p)
+            continue
+        if isinstance(obj.get('ai'), dict):   # 웹앱 'AI 설정' 창에서 온 키·모델(키는 찍지 않는다)
+            c = AI.save_config(pw, obj['ai'])
+            print('AI 설정 받음: 모델', c.get('model'), '/ 키', '있음' if c.get('key') else '없음', '/ 꺼짐' if c.get('off') else '/ 켜짐')
+            n_ai += 1
+            os.remove(p)
+            continue
         for code, e in (obj.get('etfs') or {}).items():
             hp = os.path.join(ROOT, 'data', 'hist', code + '.json')
             h = vault.load(hp, pw, None) or {'code': code, 'days': {}, 'names': {}, 'isin': {}, 'empty': [], 'first': None}
@@ -102,11 +114,14 @@ def open_box():
             vault.save(hp, h, pw)
             n_etf += 1
         os.remove(p)
-    print('우편함 열기: 파일 %d, ETF %d, 새 날짜 %d' % (len(files), n_etf, n_day))
+    print('우편함 열기: 파일 %d, ETF %d, 새 날짜 %d, AI 설정 %d' % (len(files), n_etf, n_day, n_ai))
     out = os.environ.get('GITHUB_OUTPUT')
     if out:
         with open(out, 'a') as fh:
-            fh.write('opened=true\n')
+            if n_etf:
+                fh.write('opened=true\n')
+            if n_ai:
+                fh.write('ai=true\n')
 
 
 if __name__ == '__main__':

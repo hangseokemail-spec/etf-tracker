@@ -29,7 +29,7 @@ jobs:
           python pipeline/inbox.py keygen
           python pipeline/inbox.py open
       - id: gcp
-        if: steps.box.outputs.opened == 'true'
+        if: steps.box.outputs.opened == 'true' || steps.box.outputs.ai == 'true'
         uses: google-github-actions/auth@v2
         continue-on-error: true
         with:
@@ -43,11 +43,15 @@ jobs:
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
           KIS_ENV: ${{ secrets.KIS_ENV }}
         run: python pipeline/run_actions.py
+      - name: AI 설정 반영(분류 안 된 ETF 분류·오늘 운용사 요약)
+        if: steps.box.outputs.ai == 'true' && steps.box.outputs.opened != 'true'
+        continue-on-error: true
+        run: python pipeline/run_actions.py --ai
       - name: 저장
         if: always()
         run: |
           git config user.name "etf-tracker-bot"
           git config user.email "etf-tracker-bot@users.noreply.github.com"
           git add -A pipeline/inbox_pub.pem data docs/data.json docs/days
-          git commit -q -m "우편함: 밖에서 모은 과거 보유 합침" || echo "바뀐 것 없음"
+          git commit -q -m "우편함 열기(과거 보유·AI 설정)" || echo "바뀐 것 없음"
           for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q && break; sleep 7; done
