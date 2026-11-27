@@ -97,15 +97,20 @@ def main():
     d = day.replace('-', '')
     etfs, n_try, n_fail = {}, 0, 0
     for house in HOUSES:
+        fails = 0
         for code in REG.codes_of(house):
             if code in done:
                 continue
+            if fails >= 2:   # 그 집 사이트가 지금 안 열림 → 다음 회차(10분 뒤)에
+                log(house, '사이트가 안 열려 이번엔 건너뜀')
+                break
             _, param = REG.source_of(code)
             n_try += 1
             try:
                 echo, rows = SRC.fetch(house, param, d, retries=2)
             except RuntimeError as e:
                 n_fail += 1
+                fails += 1
                 log(house, code, '실패', e)
                 time.sleep(REG.GAP.get(house, 1.2))
                 continue

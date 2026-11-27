@@ -4,6 +4,7 @@
 # 하는 일: ~/etf-collector 에 수집기를 두고, 깃허브 토큰을 받아 이 서버에만 저장(chmod 600),
 #          10분마다 도는 예약(cron, 없으면 systemd 타이머)을 걸고, 홈페이지에 닿는지 시험한다.
 set -euo pipefail
+USER="${USER:-$(id -un)}"
 DIR="$HOME/etf-collector"
 RAW="https://raw.githubusercontent.com/hangseokemail-spec/etf-tracker/main"
 REPO="hangseokemail-spec/etf-tracker"
@@ -26,6 +27,8 @@ cd "$DIR"
 for f in server/kr_collect.py pipeline/sources.py pipeline/registry.py pipeline/inbox_pub.pem; do
   curl -fsSL --max-time 30 "$RAW/\$f" -o ".new_\$(basename \$f)" && mv ".new_\$(basename \$f)" "\$(basename \$f)" || rm -f ".new_\$(basename \$f)"
 done
+# 앞 회차가 아직 돌고 있으면 이번 회차는 건너뜀
+if command -v flock >/dev/null 2>&1; then exec flock -n "$DIR/.lock" "$DIR/venv/bin/python" "$DIR/kr_collect.py" "\$@"; fi
 exec "$DIR/venv/bin/python" "$DIR/kr_collect.py" "\$@"
 EOF
 chmod +x "$DIR/run.sh"
