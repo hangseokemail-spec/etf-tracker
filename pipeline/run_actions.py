@@ -97,6 +97,16 @@ def site_has(day):
     return False
 
 
+def kr_has(pw, day, codes):
+    """한국 서버가 보낸 그날 보유(data/hist)가 이 ETF들 중 하나라도 있나."""
+    d = day.replace('-', '')
+    for c in codes:
+        h = vault.load(P('data', 'hist', c + '.json'), pw, None) or {}
+        if d in (h.get('days') or {}):
+            return True
+    return False
+
+
 def prev_snapshot(pw, D):
     """D 바로 전 수집일의 보유(같은 날 다시 수집할 때 매매 비교용)."""
     days = sorted(os.path.basename(x)[:10] for x in glob.glob(P('data', 'daily', '*.json')))
@@ -587,10 +597,12 @@ def main():
     pdate = state['date'] if state else None
     T = target_day()
     probe = [wise_date(c) for c in PROBE]
-    site_new = bool(pdate) and T > pdate and site_has(T)
-    # WiseReport로 채운 ETF(하루 늦음)가 그사이 같은 날 자료를 냈으면 그날을 다시 만든다
+    import registry as REG
+    kr_codes = [c for h in ('TIGER', 'KoAct', 'RISE', 'KIWOOM') for c in REG.codes_of(h)]
+    site_new = bool(pdate) and T > pdate and (site_has(T) or kr_has(pw, T, kr_codes))
+    # 하루 늦게 채운 ETF가 그사이 그날 자료를 얻었으면(한국 서버 우편함·WiseReport) 그날을 다시 만든다
     stale = [e['etf_code'] for e in (state or {}).get('etfs', []) if (e.get('source_date') or pdate) < (pdate or '')]
-    refresh = bool(stale) and not site_new and wise_date(stale[0]) == pdate
+    refresh = bool(stale) and not site_new and (kr_has(pw, pdate, [c for c in stale if c in kr_codes]) or wise_date(stale[0]) == pdate)
     print('직전 기준일', pdate, '/ 받을 날', T, '/ 홈페이지', 'O' if site_new else '-', '/ WiseReport', probe,
           '/ 하루 늦은 ETF', len(stale), '→ 다시' if refresh else '')
     k, kmsg = kis_open()

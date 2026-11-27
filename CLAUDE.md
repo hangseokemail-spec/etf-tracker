@@ -152,7 +152,9 @@
 - 그래서 한 기준일 안에 ETF마다 보유 날짜가 다를 수 있다. ETF마다 `source_date`·`holdings_src`(site/wisereport)를 남기고, 화면 머리줄과 ETF 상세 '보유 기준일'에 보인다. 기준일 D = 가장 늦은 날짜.
 - 매매: 하루 늦은 ETF는 그날 매매 0건이다가, 다음 날 아침 WiseReport가 D를 내면 `refresh`로 D를 다시 만들어(직전 수집일과 비교) 그 ETF의 매매도 D 날짜로 잡힌다.
 - 받을 날 `target_day()`: 평일 16시가 지나면 오늘, 아니면 직전 평일. 휴장일이면 홈페이지에 그날 자료가 없어 WiseReport로 넘어간다.
-- **같은 날 다 받으려면**: TIGER·KoAct·RISE·KIWOOM(25개)은 깃허브 러너(해외 IP)를 막아 홈페이지를 못 쓰고, 1Q·PLUS·HANARO·SOL·에셋플러스·마이티 등(약 8개)은 날짜별 PDF를 아직 못 찾았다. 한국 IP에서 도는 실행기(선생님 PC 예약이나 한국 클라우드 서버)가 있어야 한다 — 선생님과 상의.
+- **한국 서버 수집기**(11/28 선생님: "구구탑 서버로 하자"): TIGER·KoAct·RISE·KIWOOM(25개)은 깃허브 러너(해외 IP)를 막는다 → 구구탑 게임 서버(AWS 서울, 3.34.169.45)에서 `server/kr_collect.py`가 평일 16:30~20:30 KST에 10분마다 그날 PDF를 받아 우편함 공개키로 봉인해 `data/inbox/kr-<날짜>-<시각>.sealed.json`으로 올린다(깃허브 REST, 저장소 쓰기 토큰은 서버 `~/etf-collector/token`에만, chmod 600). 우편함 액션이 `data/hist/<코드>.json`에 합치고 `run_actions.py`를 돌린다 → `collect_active_etf.site_grid`가 러너가 못 닿는 집은 hist의 그날 자료를 쓰고, 이미 그날을 만든 뒤 도착하면 `refresh`로 그날을 다시 만든다(`kr_has`).
+  - 서버에는 사이트 비밀번호·한투 키가 없다(공개키·토큰만). 돌 때마다 저장소의 최신 `kr_collect.py`·`sources.py`·`registry.py`·`inbox_pub.pem`을 받아 쓰므로 고쳐도 서버에 다시 들어갈 필요가 없다. 설치: `server/install.sh`(서버 터미널에서 `curl -fsSL https://raw.githubusercontent.com/hangseokemail-spec/etf-tracker/main/server/install.sh | bash`). 기록은 서버 `~/etf-collector/log.txt`.
+  - 1Q·PLUS·HANARO·SOL·에셋플러스·마이티 등(약 8개)은 날짜별 PDF를 아직 못 찾았다(남은 일).
 
 ## 11. 밖에서 모은 자료 들여오기(우편함)
 - 깃허브 러너가 막힌 사이트(KoAct 등)는 사용자 PC 브라우저(한국 IP)에서 천천히 받는다. KoAct는 `www.samsungactive.co.kr/api/v1/product/etf-pdf/{fId}.do?gijunYMD=YYYY.MM.DD`(JSON, 휴일이면 직전 거래일을 돌려줌)를 쓰고, ETF 목록은 `/api/v1/product/etf.do?pageNo=` 의 etfs[].stkTicker·fId·listD에서 얻는다.

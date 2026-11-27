@@ -37,9 +37,17 @@ def site_grid(code, day):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import registry as REG, sources as SRC
     house, param = REG.source_of(code)
+    d = day.replace('-', '')
+    if house and house not in SITE_HOUSES:   # 러너가 못 닿는 집: 한국 서버가 우편함으로 보낸 그날 자료(data/hist)
+        import vault
+        h = vault.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'hist', code + '.json'),
+                       os.environ.get('SITE_PASSWORD') or '', None) or {}
+        rows = (h.get('days') or {}).get(d) or []
+        nm = h.get('names') or {}
+        return [dict(TRD_DT=day, AGMT_STK_CNT=q or 0, STK_NM_KOR=nm.get(k) or k, ETF_WEIGHT=w, TICKER=k, SRC='site')
+                for k, q, w, v in rows if (q or w)]
     if house not in SITE_HOUSES:
         return []
-    d = day.replace('-', '')
     try:
         echo, rows = SRC.fetch(house, param, d, retries=2)
     except RuntimeError:
