@@ -154,6 +154,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     <div class="cal" id="cal" hidden role="dialog" aria-label="기록일 고르기"></div>
   </div>
   <div class="scope" id="scope" hidden></div>
+  <p class="note" id="ai-run" hidden style="margin:6px 0 0;color:var(--acc2)"></p>
 
   <!-- 성과 -->
   <section class="sec" id="today">
@@ -250,7 +251,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
 
 <dialog class="aid" id="ai-dlg" aria-labelledby="ai-h">
   <form method="dialog" id="ai-form">
-    <h2 id="ai-h" style="margin:0">AI 설정</h2>
+    <h2 id="ai-h" style="margin:0">AI 설정 <span class="muted" style="font-size:13px;font-weight:400">이 기기</span></h2>
     <div class="st" id="ai-st"></div>
     <label class="f">Claude API 키
       <input type="password" id="ai-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
@@ -265,17 +266,13 @@ html.seoks .btn{background:var(--acc);color:#16264a}
       </select>
       <input type="text" id="ai-model-x" placeholder="모델 이름(예: claude-sonnet-5-5)" hidden spellcheck="false">
     </label>
-    <label class="note" style="margin:0"><input type="checkbox" id="ai-house" checked> 운용사별 뷰 카드 요약 쓰기(새 보유 자료가 들어온 날마다 한 번)</label>
+    <label class="note" style="margin:0"><input type="checkbox" id="ai-house" checked> 운용사별 뷰 카드 요약 쓰기(보는 기준일마다 한 번)</label>
     <label class="note" style="margin:0"><input type="checkbox" id="ai-cls" checked> 새로 나온 ETF 분류하기(전략·테마, 한 ETF에 한 번)</label>
-    <p class="note" style="margin:0">'저장'을 누르면 키가 이 앱의 공개키로 잠긴 채 깃허브 '새 파일' 화면이 열려요. 거기서 초록 <b>Commit changes</b>를 한 번 누르면 몇 분 뒤 액션이 받아서 바로 오늘 요약을 써요. 키는 이 기기에 남지 않고, 사이트 비밀번호로 잠겨 저장돼요. Anthropic 콘솔에서 이 키에 월 사용 한도를 걸어 두면 더 안전해요. 모델만 바꿀 때는 키 칸을 비워 두세요.</p>
-    <div id="ai-out" hidden>
-      <p class="note" style="margin:0">깃허브 화면이 안 열렸으면: 저장소 <b>data/inbox/</b>에 아래 이름으로 새 파일을 만들고 내용을 붙여 넣어 커밋하세요.</p>
-      <input type="text" id="ai-fn" readonly>
-      <textarea id="ai-txt" readonly></textarea>
-    </div>
+    <p class="note" style="margin:0">저장하면 끝이에요. 키는 이 기기에만 사이트 비밀번호로 잠가 두고, 앱을 열 때 이 기기가 직접 Claude를 불러 요약·분류를 써서 이 기기에 남겨요. 다른 기기에서도 쓰려면 그 기기에서 한 번 더 넣어 주세요. 모델만 바꿀 때는 키 칸을 비워 두세요. Anthropic 콘솔에서 이 키에 월 사용 한도를 걸어 두면 더 안전해요.</p>
     <div class="err" id="ai-err"></div>
     <div class="bt">
       <button type="button" class="btn ghost" id="ai-off">AI 끄기</button>
+      <button type="button" class="btn ghost" id="ai-redo">오늘 요약 다시 쓰기</button>
       <button type="button" class="btn ghost" id="ai-close">닫기</button>
       <button type="button" class="btn" id="ai-save">저장</button>
     </div>
@@ -318,73 +315,171 @@ html.seoks .btn{background:var(--acc);color:#16264a}
       return;
     }
     try { if (remember) localStorage.setItem(KEY, pw); } catch (_) {}
+    await aiLoad(); aiApply(D.etfs);
     $('lock').hidden = true; $('app').hidden = false;
     init();
+    aiRun();
   }
   $('unlock').addEventListener('click', () => open($('pw').value, $('remember').checked));
   $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') open($('pw').value, $('remember').checked); });
   $('forget').addEventListener('click', () => { try { localStorage.removeItem(KEY); } catch (_) {} location.reload(); });
   try { const saved = localStorage.getItem(KEY); if (saved) open(saved, true); } catch (_) {}
 
-  // ---------- AI 설정(키·모델) → 공개키 봉인 → 깃허브 새 파일 화면 ----------
-  // 공개키 = pipeline/inbox_pub.pem(우편함). 키를 다시 만들면 이 값도 바꾼다.
-  const INBOX_PUB = 'MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAt5bRPd5r1REPBb9dPPby1692WYzB4P2x7jqlvpVs86NivKGLqoHI3XkUuUPC3SvppNQbcSCOJcLfQNFG8z4a+M960arRCkfTWV/jAcvMORPgoPJhnW7PKC8a/X9zfcRDLwPyw08dCV9htUWo7xU4GT7v8vH6hqDeMwvHqBm0vq8KPPQyDjFFlnyoj5Ac7VaI/9xDvfIGRxigL250kxosG5cG9oKEX2tbRjiLPE7Kufgf2SMLhxjQhycv2HLpRmmd0ZKUYtL+NC6EcSwGDHupsdY5GOk8Bv2tF/wyWHpCKkAkcWfUO1V9DjzY4ipx/WcVZvwNR6Op0u8hNTNh0TTWudZwn6a7HPsZERI6ij9FDGy5VYlHtHEFjDal/Tn8zPBs8b+Gs2oS2TIcxZegqZYEXPpmv0NXY78N8IosnRX5zpCkMYza+oeRVKjXI379dJTugecrGioNdw1TmyUD7c/QiodoMXCH4c9l1AvAo3qs1/uFe9l7oRaAojfFWxp6NzzXAgMBAAE=';
-  const REPO_NEW = 'https://github.com/hangseokemail-spec/etf-tracker/new/main/data/inbox';
+  // ---------- AI(이 기기에서 Claude API를 직접 부름) ----------
+  // 설정·결과는 이 기기 localStorage에 사이트 비밀번호로 잠가 둔다(같은 주소의 다른 앱이 읽지 못하게).
+  // AI에 보내는 것: ETF·운용사 이름, 구성 종목 이름·비중, 그날 산·판 종목 이름. 한투 가격·금액·수익률은 보내지 않는다.
+  const AIK = 'etf-tracker-ai', AINK = 'etf-tracker-ai-notes';
+  const STRATS = ['주식', '커버드콜·옵션', '재간접(ETF 편입)'];
+  let AIC = null, AIN = {class: {}, house: {}, status: {}}, AIBUSY = false;
   const enc64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
-  async function sealInbox(obj) {
-    const pub = await crypto.subtle.importKey('spki', b64(INBOX_PUB), {name: 'RSA-OAEP', hash: 'SHA-256'}, false, ['encrypt']);
-    const raw = await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-    const aes = await crypto.subtle.generateKey({name: 'AES-GCM', length: 256}, true, ['encrypt']);
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, aes, raw);
-    const ek = await crypto.subtle.encrypt({name: 'RSA-OAEP'}, pub, await crypto.subtle.exportKey('raw', aes));
-    return {v: 1, ek: enc64(ek), iv: enc64(iv), ct: enc64(ct)};
+  async function sealPw(obj, pw) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 200000;
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
+    const gz = await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    return {salt: enc64(salt), iter, iv: enc64(iv), ct: enc64(await crypto.subtle.encrypt({name: 'AES-GCM', iv}, key, gz))};
+  }
+  async function lsLoad(k) { try { const v = localStorage.getItem(k); return v ? await unseal(JSON.parse(v), PW) : null; } catch (_) { return null; } }
+  async function lsSave(k, obj) { try { if (obj == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(await sealPw(obj, PW))); } catch (_) {} }
+  async function aiLoad() {
+    AIC = await lsLoad(AIK);
+    AIN = Object.assign({class: {}, house: {}, status: {}}, await lsLoad(AINK) || {});
+  }
+  const aiNow = () => { const x = new Date(); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
+  async function aiCall(cfg, system, user, maxTokens) {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {
+      'x-api-key': cfg.key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true'},
+      body: JSON.stringify({model: cfg.model, max_tokens: maxTokens || 4000, system, messages: [{role: 'user', content: user}]})});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const m = (d.error && d.error.message) || '';
+      throw new Error(r.status === 401 ? '키가 맞지 않아요(401)' : r.status === 404 ? `모델 이름을 못 찾았어요(404: ${cfg.model})` : r.status === 429 ? '사용 한도·속도 제한(429)' : `HTTP ${r.status} ${m.slice(0, 80)}`);
+    }
+    const u = d.usage || {};
+    AIN.status.tok_in = (AIN.status.tok_in || 0) + (u.input_tokens || 0); AIN.status.tok_out = (AIN.status.tok_out || 0) + (u.output_tokens || 0);
+    return (d.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  }
+  const aiJson = (t) => { const m = (t || '').match(/\{[\s\S]*\}/); if (!m) throw new Error('JSON 없음'); return JSON.parse(m[0]); };
+  const SYS_CLASS = '너는 국내 상장 액티브 ETF를 분류하는 분석가다. 주어진 ETF 이름·운용사·구성 종목만 보고 판단한다. 모르는 사실을 지어내지 않는다.\n'
+    + '각 ETF마다 다음을 정한다.\n- strategy: "주식"(주식을 직접 담아 운용) / "커버드콜·옵션"(콜옵션 매도·버퍼·프리미엄 등 옵션 전략) / "재간접(ETF 편입)"(자산 대부분이 다른 ETF) 중 하나\n'
+    + '- themes: 이 ETF가 무엇에 거는지 짧은 한국어 낱말 1~3개(예: AI, 반도체, 빅테크, 배당, 우주, 원자력, 바이오). 이름과 구성 종목이 함께 말하는 것만\n'
+    + '- us: 미국 주식과 연관된 ETF인가(true/false)\n- why: 판단 근거 한 문장(한다체, 40자 안팎)\n'
+    + '답은 JSON 하나만: {"<코드>": {"strategy": "...", "themes": ["..."], "us": true, "why": "..."}, ...}';
+  const SYS_HOUSE = '너는 국내 액티브 ETF 운용역들의 생각을 읽는 분석가다. 운용사마다 그 운용사 주식형 ETF들을 합친 보유(순자산 가중 비중)와 그날 직접 사고판 종목이 주어진다. 운용사 카드에 들어갈 요약을 쓴다.\n'
+    + '규칙: 한국어 한다체, 1~2문장, 합쳐 110자 안. 이 운용사가 지금 무엇에 걸고 있는지(집중 분야·핵심 종목)와 그날 사고판 것이 있으면 그 방향을 담는다. 주어진 숫자(비중)만 쓰고 새 숫자를 만들지 않는다. '
+    + '매수·매도 권유, 전망, 수익률 언급은 하지 않는다. "~를 다룬다" 같은 설명문이 아니라 생각을 한 문장으로 말한다. 말줄임표로 끝내지 않는다.\n답은 JSON 하나만: {"<운용사>": "요약", ...}';
+  // AI 분류 반영: 주식 → 커버드콜·재간접은 계산에서 빼고, 반대 방향은 표시만(그 ETF 보유가 묶음에 없어서)
+  function aiApply(etfs) {
+    for (const e of etfs) {
+      const c = AIN.class[e.code] || (D && D.ai && D.ai.cls && D.ai.cls[e.code]);
+      if (!c) continue;
+      e.themes = c.themes || e.themes || [];
+      if (!e.rule0) e.rule0 = e.strategy;
+      if (c.strategy && c.strategy !== e.rule0) {
+        if (e.rule0 === '주식') { e.strategy = c.strategy; e.rule = e.rule0; } else e.aiSays = c.strategy;
+      }
+    }
+  }
+  function houseInput(day) {   // 범위와 상관없이 그날 '주식' 전략 전부
+    const em = new Map(D.etfs.filter((e) => e.strategy === '주식').map((e) => [e.code, e]));
+    const H = new Map();
+    for (const e of em.values()) { const h = H.get(e.house) || {house: e.house, etfs: [], aum: 0, ww: new Map(), b: new Map(), s: new Map()}; h.etfs.push(e); h.aum += e.aum; H.set(e.house, h); }
+    for (const [etf, t, w] of D.hold) { const e = em.get(etf); if (e) { const h = H.get(e.house); h.ww.set(t, (h.ww.get(t) || 0) + e.aum * w); } }
+    for (const t of D.trades) {
+      const e = em.get(t.e); if (!e || t.d !== day || !ACT[t.a]) continue;
+      const h = H.get(e.house), m = (t.a === 'NEW' || t.a === 'ADD') ? h.b : h.s; m.set(t.t, (m.get(t.t) || 0) + 1);
+    }
+    return [...H.values()].sort((a, b) => b.aum - a.aum).map((h) => {
+      const top = [...h.ww].map(([t, v]) => [t, h.aum ? v / h.aum : 0]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      return `■ ${h.house}\n  ETF: ${h.etfs.sort((a, b) => b.aum - a.aum).slice(0, 6).map((e) => e.name).join(', ')}\n  크게 든 종목(가중 비중): ${top.map(([t, w]) => `${nm(t)} ${w.toFixed(1)}%`).join(', ') || '없음'}\n`
+        + `  그날 산 것: ${[...h.b.keys()].slice(0, 5).map(nm).join(', ') || '없음'}\n  그날 판 것: ${[...h.s.keys()].slice(0, 5).map(nm).join(', ') || '없음'}`;
+    });
+  }
+  function aiNote(t) { const n = $('ai-run'); if (n) { n.textContent = t || ''; n.hidden = !t; } }
+  async function aiRun(opts) {
+    opts = opts || {};
+    if (!AIC || !AIC.key || AIBUSY) return;
+    AIBUSY = true;
+    const day = D.meta.asof;
+    try {
+      if (AIC.classify !== false) {
+        const todo = LATEST.etfs.filter((e) => !AIN.class[e.code]);
+        for (let i = 0; i < todo.length; i += 25) {
+          aiNote(`AI가 새 ETF ${todo.length}개를 분류하는 중… (${i}/${todo.length})`);
+          const part = todo.slice(i, i + 25);
+          const lines = part.map((e) => {
+            const hs = LATEST.hold.filter((h) => h[0] === e.code).sort((a, b) => b[2] - a[2]).slice(0, 12).map((h) => `${nm(h[1])} ${h[2].toFixed(1)}%`).join(', ');
+            return `- ${e.code} | ${e.name} | ${e.house} | 규칙 분류: ${e.rule0 || e.strategy} | 구성: ${hs || '(없음)'}`;
+          });
+          const out = aiJson(await aiCall(AIC, SYS_CLASS, '다음 ETF들을 분류해 줘.\n' + lines.join('\n')));
+          for (const e of part) {
+            const o = out[e.code]; if (!o || typeof o !== 'object') continue;
+            AIN.class[e.code] = {strategy: STRATS.includes(o.strategy) ? o.strategy : null, themes: (o.themes || []).slice(0, 3).map((x) => String(x).slice(0, 12)),
+              us: o.us !== false, why: String(o.why || '').slice(0, 120), rule: e.rule0 || e.strategy, model: AIC.model, at: aiNow()};
+          }
+          await lsSave(AINK, AIN);
+        }
+        aiApply(LATEST.etfs); if (D !== LATEST) aiApply(D.etfs);
+      }
+      if (AIC.house !== false && (opts.force || !AIN.house[day])) {
+        aiNote('AI가 운용사 카드 요약을 쓰는 중…');
+        const lines = houseInput(day);
+        if (lines.length) {
+          const out = aiJson(await aiCall(AIC, SYS_HOUSE, `기준일 ${day}. 운용사별 요약을 써 줘.\n${lines.join('\n')}`));
+          const houses = new Set(D.etfs.map((e) => e.house)), text = {};
+          for (const [h, t] of Object.entries(out)) if (houses.has(h) && String(t).trim()) text[h] = String(t).trim().slice(0, 200);
+          AIN.house[day] = {model: AIC.model, at: aiNow(), text};
+          AIN.status.last = {date: day, n_house: Object.keys(text).length, at: aiNow(), model: AIC.model};
+        }
+      }
+      AIN.status.err = null;
+    } catch (e) {
+      AIN.status.err = `${e.message || e} (${aiNow()})`;
+    } finally {
+      const ks = Object.keys(AIN.house).sort(); while (ks.length > 400) delete AIN.house[ks.shift()];
+      await lsSave(AINK, AIN);
+      AIBUSY = false; aiNote(AIN.status.err ? '⚠ AI: ' + AIN.status.err + ' — AI 설정에서 확인해 주세요.' : '');
+      recompute(); render();
+    }
   }
   function aiStatus() {
-    const st = (LATEST && LATEST.ai && LATEST.ai.status) || null;
-    if (!st || !st.has_key) return '아직 AI가 꺼져 있어요. 키를 넣고 저장하면 켜져요.';
-    const lines = [`${st.on ? '켜짐' : '꺼짐'} · 모델 ${st.model} · 설정 ${st.set_at || '—'}`];
-    if (st.last) lines.push(`마지막 운용사 요약: ${md(st.last.date)} 기준 ${st.last.n_house}곳 (${st.last.at}${st.last.tok_in ? ` · 토큰 ${nf0.format(st.last.tok_in)}+${nf0.format(st.last.tok_out)}` : ''})`);
+    if (!AIC || !AIC.key) return '아직 이 기기에서 AI가 꺼져 있어요. 키를 넣고 저장하면 켜져요.';
+    const st = AIN.status || {}, lines = [`켜짐 · 모델 ${AIC.model} · 설정 ${AIC.set_at || '—'}`];
+    if (st.last) lines.push(`마지막 운용사 요약: ${md(st.last.date)} 기준 ${st.last.n_house}곳 (${st.last.at})`);
+    lines.push(`분류한 ETF ${Object.keys(AIN.class).length}개 · 이 기기에서 쓴 토큰 ${nf0.format(st.tok_in || 0)}+${nf0.format(st.tok_out || 0)}`);
     if (st.err) lines.push('⚠ ' + st.err);
     return lines.join('\n');
   }
   function aiOpen() {
-    const st = (LATEST && LATEST.ai && LATEST.ai.status) || {};
     $('ai-st').style.whiteSpace = 'pre-line'; $('ai-st').textContent = aiStatus();
-    $('ai-key').value = ''; $('ai-key').placeholder = st.has_key ? '저장된 키가 있어요 — 바꿀 때만 넣으세요' : 'sk-ant-…';
-    const known = [...$('ai-model').options].map((o) => o.value).filter(Boolean);
-    const m = st.model || 'claude-sonnet-5-5';
+    $('ai-key').value = ''; $('ai-key').placeholder = AIC && AIC.key ? '저장된 키가 있어요 — 바꿀 때만 넣으세요' : 'sk-ant-…';
+    const known = [...$('ai-model').options].map((o) => o.value).filter(Boolean), m = (AIC && AIC.model) || 'claude-sonnet-5-5';
     $('ai-model').value = known.includes(m) ? m : ''; $('ai-model-x').hidden = known.includes(m); $('ai-model-x').value = known.includes(m) ? '' : m;
-    $('ai-house').checked = st.house !== false; $('ai-cls').checked = st.classify !== false;
-    $('ai-out').hidden = true; $('ai-err').textContent = '';
+    $('ai-house').checked = !AIC || AIC.house !== false; $('ai-cls').checked = !AIC || AIC.classify !== false;
+    $('ai-redo').hidden = !(AIC && AIC.key); $('ai-off').hidden = !(AIC && AIC.key);
+    $('ai-err').textContent = '';
     $('ai-dlg').showModal();
-  }
-  async function aiSend(cfg) {
-    $('ai-err').textContent = '잠그는 중…';
-    try {
-      const sealed = JSON.stringify(await sealInbox({ai: cfg}));
-      const ts = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
-      const fn = `ai-${ts}.sealed.json`;
-      $('ai-fn').value = fn; $('ai-txt').value = sealed; $('ai-out').hidden = false;
-      $('ai-key').value = '';
-      window.open(`${REPO_NEW}?filename=${encodeURIComponent(fn)}&value=${encodeURIComponent(sealed)}`, '_blank', 'noopener');
-      $('ai-err').textContent = '깃허브 화면에서 Commit changes를 눌러 주세요. 몇 분 뒤 이 화면을 새로 열면 상태가 바뀌어 있어요.';
-    } catch (e) { $('ai-err').textContent = '잠그지 못했어요. 브라우저가 너무 오래된 것 같아요(최신 크롬·사파리에서 해 주세요).'; }
   }
   $('ai-open').addEventListener('click', aiOpen);
   $('ai-close').addEventListener('click', () => $('ai-dlg').close());
   $('ai-model').addEventListener('change', (e) => { $('ai-model-x').hidden = !!e.target.value; });
-  $('ai-save').addEventListener('click', () => {
-    const key = $('ai-key').value.trim(), model = $('ai-model').value || $('ai-model-x').value.trim();
-    const st = (LATEST && LATEST.ai && LATEST.ai.status) || {};
+  $('ai-save').addEventListener('click', async () => {
+    const key = $('ai-key').value.trim() || (AIC && AIC.key) || '', model = $('ai-model').value || $('ai-model-x').value.trim();
+    if (!key) { $('ai-err').textContent = 'API 키를 넣어 주세요.'; return; }
+    if (!/^sk-ant-/.test(key)) { $('ai-err').textContent = 'Claude API 키는 sk-ant- 로 시작해요. 다시 확인해 주세요.'; return; }
     if (!model) { $('ai-err').textContent = '모델 이름을 넣어 주세요.'; return; }
-    if (!key && !st.has_key) { $('ai-err').textContent = 'API 키를 넣어 주세요.'; return; }
-    if (key && !/^sk-ant-/.test(key)) { $('ai-err').textContent = 'Claude API 키는 sk-ant- 로 시작해요. 다시 확인해 주세요.'; return; }
-    const cfg = {model, house: $('ai-house').checked, classify: $('ai-cls').checked, off: false};
-    if (key) cfg.key = key;
-    aiSend(cfg);
+    const cfg = {key, model, house: $('ai-house').checked, classify: $('ai-cls').checked, set_at: aiNow()};
+    $('ai-err').textContent = '연결 확인 중…'; $('ai-save').disabled = true;
+    try { await aiCall(cfg, '짧게 답한다.', '확인. "네"라고만 답해.', 5); }
+    catch (e) { $('ai-err').textContent = '연결이 안 돼요: ' + (e.message || e) + (e instanceof TypeError ? ' (네트워크)' : ''); $('ai-save').disabled = false; return; }
+    const changedModel = !AIC || AIC.model !== model;
+    AIC = cfg; await lsSave(AIK, AIC); $('ai-key').value = ''; $('ai-save').disabled = false;
+    $('ai-err').textContent = '저장했어요. 이제 이 기기에서 바로 써요.';
+    $('ai-st').textContent = aiStatus();
+    setTimeout(() => { $('ai-dlg').close(); aiRun({force: changedModel && !!AIN.house[D.meta.asof]}); }, 700);
   });
-  $('ai-off').addEventListener('click', () => aiSend({off: true}));
+  $('ai-redo').addEventListener('click', () => { $('ai-dlg').close(); aiRun({force: true}); });
+  $('ai-off').addEventListener('click', async () => { AIC = null; await lsSave(AIK, null); $('ai-st').textContent = aiStatus(); $('ai-err').textContent = '이 기기에서 키를 지웠어요. 써 둔 요약은 그대로 보여요.'; $('ai-redo').hidden = $('ai-off').hidden = true; });
 
   // ---------- 끼워 넣기: 내용 높이를 부모 창에 알림 ----------
   const EMBED = document.documentElement.classList.contains('embed') && window.parent !== window;
@@ -575,7 +670,9 @@ html.seoks .btn{background:var(--acc);color:#16264a}
         trades: LATEST.trades.filter((t) => t.d <= day), meta: {...LATEST.meta, asof: day}, past: true,
         ai: {...(LATEST.ai || {}), house: (snap.ai && snap.ai.house) || {}, house_model: snap.ai && snap.ai.house_model}};
     }
+    if (D !== LATEST) aiApply(D.etfs);
     applyData(); recompute(); render(); rDay(); postHeight();
+    aiRun();
   }
 
   function init() {
@@ -639,7 +736,8 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     const top = [...h.w].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, v]) => `${nm(t)} ${nf1.format(v)}%`);
     return (th.length ? th.join('·') + ' 중심. ' : '') + (top.length ? '가장 크게 든 종목은 ' + top.join(', ') + '.' : '');
   }
-  const aiHouse = (house) => (D.ai && D.ai.house && D.ai.house[house]) || '';
+  const aiDay = () => (AIN.house[D.meta.asof] && AIN.house[D.meta.asof].text ? AIN.house[D.meta.asof] : (D.ai && D.ai.house && Object.keys(D.ai.house).length ? {text: D.ai.house, model: D.ai.house_model} : null));
+  const aiHouse = (house) => { const a = aiDay(); return (a && a.text[house]) || ''; };
   function houseFlows(house) {
     const m = new Map();
     for (const t of AGG.trades) {
@@ -669,7 +767,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     $('hs-sub').textContent = `${h.house} · 범위 안 주식 전략 ETF ${h.etfs.length}개 · 순자산 ${nf0.format(h.aum)}억`;
     const ah = aiHouse(h.house);
     $('hs-focus').replaceChildren(...(ah ? [el('span', {class: 'aitag'}, 'AI'), ah, el('div', {class: 'note', style: 'margin:6px 0 0'},
-      `AI 요약(${D.ai.house_model || ''}, 그날 전체 범위 기준). 숫자로 본 요약: ${autoFocus(h)}`)] : [autoFocus(h)]));
+      `AI 요약(${(aiDay() || {}).model || ''}, 그날 전체 범위 기준). 숫자로 본 요약: ${autoFocus(h)}`)] : [autoFocus(h)]));
     const top = [...h.w].map(([t, w]) => ({t, w, eok: h.eok.get(t), ne: h.ne.get(t)})).sort((a, b) => b.w - a.w);
     bars($('hs-chart'), top.slice(0, 15), {aria: '운용사가 크게 든 종목', label: (r) => label(r.t), value: (r) => r.w, valueText: (r) => `${nf2.format(r.w)}%`,
       tip: (r) => `${nm(r.t)} · 비중 ${nf2.format(r.w)}% · 보유액 ${nf1.format(r.eok)}억 · 이 운용사 ETF ${r.ne}개가 보유`, onClick: (r) => selTicker(r.t)});
@@ -766,7 +864,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     $('e-sel').value = S.etf;
     const e = etfMap.get(S.etf);
     const f = (l, v) => el('div', null, el('div', {class: 'fl'}, l), el('div', {class: 'fv'}, v == null || v === '' ? '—' : v));
-    $('e-facts').replaceChildren(f('운용사', e.house), f('구분', `${e.region} · ${e.strategy}` + (e.rule && e.rule !== e.strategy ? ` (AI 분류 · 규칙으로는 ${e.rule})` : '')), f('테마(AI)', (e.themes || []).join(' · ') || null), f('AI 근거', ((D.ai && D.ai.cls && D.ai.cls[e.code]) || {}).why || null), f('순자산', `${nf0.format(e.aum)}억`),
+    $('e-facts').replaceChildren(f('운용사', e.house), f('구분', `${e.region} · ${e.strategy}` + (e.rule && e.rule !== e.strategy ? ` (AI 분류 · 규칙으로는 ${e.rule})` : '')), f('테마(AI)', (e.themes || []).join(' · ') || null), f('AI 근거', ((AIN.class[e.code] || (D.ai && D.ai.cls && D.ai.cls[e.code])) || {}).why || null), ...(e.aiSays ? [f('AI 판단', `${e.aiSays}로 봄(계산은 규칙 분류대로)`)] : []), f('순자산', `${nf0.format(e.aum)}억`),
       f('구성종목', `${e.n}개`), f('총보수', e.fee == null ? '—' : `${e.fee}%`), f('상장일', e.listed), f('비교지수', e.index), f('CU', e.cu ? `${nf0.format(e.cu)}좌 (${e.cu_src})` : '—'), f('코드', e.code));
     const bl = ['QQQ', 'SPY'];
     $('e-phead').replaceChildren(el('th', null, ''), ...PER.map((p) => el('th', {class: 'num'}, PLAB[p])));
