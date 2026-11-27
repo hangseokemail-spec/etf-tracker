@@ -74,6 +74,42 @@ def wise_date(code):
     return None
 
 
+def target_day():
+    """보유를 받을 날: 평일 16시 지나면 오늘(장 마감 뒤), 아니면 직전 평일. 휴장일이면 홈페이지에 그날 자료가 없어 WiseReport로 넘어간다."""
+    now = datetime.datetime.now(KST)
+    d = now.date() if (now.weekday() < 5 and now.hour >= 16) else now.date() - datetime.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= datetime.timedelta(days=1)
+    return d.isoformat()
+
+
+def site_has(day):
+    """운용사 홈페이지(ACE)에 그날 보유가 올라왔나."""
+    import registry as REG
+    import sources as SRC
+    for code in ('0127P0', '0118Z0'):
+        try:
+            echo, rows = SRC.fetch('ACE', REG.source_of(code)[1], day.replace('-', ''), retries=2)
+            if rows:
+                return True
+        except RuntimeError:
+            pass
+    return False
+
+
+def prev_snapshot(pw, D):
+    """D 바로 전 수집일의 보유(같은 날 다시 수집할 때 매매 비교용)."""
+    days = sorted(os.path.basename(x)[:10] for x in glob.glob(P('data', 'daily', '*.json')))
+    days = [d for d in days if d < D]
+    if not days:
+        return None
+    day = vault.load(P('data', 'daily', '%s.json' % days[-1]), pw, None)
+    if not day:
+        return None
+    E = day['etf']
+    return dict(date=days[-1], etfs=E, positions=positions(day['pdf'], {e['etf_code'] for e in E if e.get('strategy') == '주식'}))
+
+
 def output(**kw):
     out = os.environ.get('GITHUB_OUTPUT')
     if out:
@@ -211,7 +247,8 @@ def etf_rows(E):
                         index=e.get('base_index'), aum=round((f(e.get('total_nav_krw')) or 0) / 1e8),
                         n=int(f(e.get('holdings_count')) or 0), fee=f(e.get('total_fee_pct')),
                         listed=e.get('listed_date'), signal=sig, cu=int(f(e.get('cu_size_est')) or 0), cu_src=e.get('cu_src', '추정'),
-                        themes=e.get('themes') or [], rule=e.get('strategy_rule')))
+                        themes=e.get('themes') or [], rule=e.get('strategy_rule'),
+                        asof=e.get('source_date'), src=e.get('holdings_src') or 'wisereport'))
     out.sort(key=lambda x: -x['aum'])
     return out
 
@@ -548,10 +585,16 @@ def main():
         return
     state = vault.load(P('data', 'state.json'), pw)
     pdate = state['date'] if state else None
+    T = target_day()
     probe = [wise_date(c) for c in PROBE]
-    print('직전 기준일', pdate, '/ WiseReport', probe)
+    site_new = bool(pdate) and T > pdate and site_has(T)
+    # WiseReport로 채운 ETF(하루 늦음)가 그사이 같은 날 자료를 냈으면 그날을 다시 만든다
+    stale = [e['etf_code'] for e in (state or {}).get('etfs', []) if (e.get('source_date') or pdate) < (pdate or '')]
+    refresh = bool(stale) and not site_new and wise_date(stale[0]) == pdate
+    print('직전 기준일', pdate, '/ 받을 날', T, '/ 홈페이지', 'O' if site_new else '-', '/ WiseReport', probe,
+          '/ 하루 늦은 ETF', len(stale), '→ 다시' if refresh else '')
     k, kmsg = kis_open()
-    if pdate and not a.force and all(d in (None, pdate) for d in probe):
+    if pdate and not a.force and not site_new and not refresh and all(d in (None, pdate) for d in probe):
         # 새 보유 자료는 없지만 수익률(가격)은 매일 바뀐다
         etfs = etf_rows(state['etfs'])
         perf, rnote = update_returns(k, pw, [x['code'] for x in etfs], today)
@@ -569,14 +612,14 @@ def main():
         output(updated='true', date=pdate)
         return
     tmp = tempfile.mkdtemp()
-    # 보통 5~7분. 11/27 07:57 실행은 이 단계에서 응답 없이 78분 멈춰 한도로 취소됐다 → 20분 넘으면 끊고 한 번만 다시
+    # 보통 6~8분(홈페이지 PDF 포함). 11/27 07:57 실행은 이 단계에서 응답 없이 78분 멈춰 한도로 취소됐다 → 25분 넘으면 끊고 한 번만 다시
     for attempt in (1, 2):
         try:
-            subprocess.run([sys.executable, '-I', os.path.join(HERE, 'collect_active_etf.py'), '--out', tmp, '--sleep', str(a.sleep)],
-                           check=True, timeout=1200)
+            subprocess.run([sys.executable, '-I', os.path.join(HERE, 'collect_active_etf.py'), '--out', tmp, '--sleep', str(a.sleep),
+                            '--date', pdate if refresh else T], check=True, timeout=1500)
             break
         except subprocess.TimeoutExpired:
-            print('보유 수집 20분 넘어 끊음(%d번째)' % attempt)
+            print('보유 수집 25분 넘어 끊음(%d번째)' % attempt)
             if attempt == 2:
                 raise
             for f in glob.glob(os.path.join(tmp, '*')):
@@ -616,10 +659,11 @@ def main():
     trades = [t for t in trades if t['d'] != D]
     note = '첫 수집' if not state else ''
     new = []
-    if state and D != pdate:
-        new, cu_fix, ca = compute_trades(D, state, cur, E, fx)
+    base = state if (state and D != pdate) else (prev_snapshot(pw, D) if state else None)   # 같은 날 다시 만들 때는 그 전 수집일과 비교
+    if base:
+        new, cu_fix, ca = compute_trades(D, base, cur, E, fx)
         trades += new
-        note = '직전 %s 대비 매매 %d건, CU 보정 %d, 분할 의심 %d' % (pdate, len(new), len(cu_fix), len(ca))
+        note = '직전 %s 대비 매매 %d건, CU 보정 %d, 분할 의심 %d' % (base['date'], len(new), len(cu_fix), len(ca))
     print('매매 추정', len(new), '건 / 누적', len(trades))
     series = vault.load(P('data', 'series.json'), pw, {'dates': [], 'rows': {}})
     series = update_series(series, D, cur, E)

@@ -27,6 +27,28 @@ def etf_list():
 def analysis(code):
     return json.loads(get('https://m.stock.naver.com/api/stock/%s/etfAnalysis' % code))
 
+# 운용사 홈페이지의 그날 보유(PDF) — WiseReport보다 하루 빠르다(11/28 확인: ACE 11/26 수량 = WiseReport 11/26 수량).
+# 깃허브 러너(해외 IP)에서 닿는 곳만 쓴다. TIGER·KoAct·RISE·KIWOOM은 막혀서 WiseReport로 채운다.
+SITE_HOUSES = [h for h in (os.environ.get('SITE_HOUSES') or 'TIME,ACE,KODEX').split(',') if h]
+
+def site_grid(code, day):
+    """그날(YYYY-MM-DD) 운용사 PDF를 WiseReport 행 모양으로. 없으면 []."""
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import registry as REG, sources as SRC
+    house, param = REG.source_of(code)
+    if house not in SITE_HOUSES:
+        return []
+    d = day.replace('-', '')
+    try:
+        echo, rows = SRC.fetch(house, param, d, retries=2)
+    except RuntimeError:
+        return []
+    if not rows or (echo is not None and echo != d):
+        return []
+    return [dict(TRD_DT=day, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], SRC='site')
+            for r in rows if (r['q'] or r['w'])]
+
 def holdings(code):
     t = get('https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=%s' % code)
     m = re.search(r'var CU_data = (\{.*?\});\s', t, re.S)
@@ -129,7 +151,10 @@ class Matcher:
             s -= {'NYS': 0, 'NAS': 0.005, 'AMS': 0.01}.get(x['exch'], 0.02)
             if s > bs: bs, bm = s, x
         return bm, bs
-    def match(self, name):
+    def match(self, name, ticker=None):
+        if ticker and ticker in self.tick and name not in self.over:   # 운용사 PDF는 티커를 준다
+            x = self.tick[ticker]
+            return ('ETF' if x['stype'] == '3' else 'STOCK'), x, 'ticker'
         if name in self.over:
             t = self.over[name]
             if t is None: return 'NON_US', None, 'manual'
@@ -154,6 +179,7 @@ def krw(s):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--out', default='data'); ap.add_argument('--sleep', type=float, default=0.45)
+    ap.add_argument('--date', default='', help='운용사 홈페이지에서 받을 보유 날짜(YYYY-MM-DD). 없으면 WiseReport만')
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True)
     over = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'overrides.json'), encoding='utf-8'))
     items = etf_list(); byname = {i['itemname']: i for i in items}; bycode = {i['itemcode']: i for i in items}
@@ -173,11 +199,16 @@ def main():
     KRM = kr_master() if any(e['region'] == '국내' for e in etfs) else {}
     out_e, out_f, sec, unm = [], [], {}, collections.Counter()
     failed = []
+    n_site = 0
     for e in etfs:
-        try:
-            g = holdings(e['code'])
-        except RuntimeError:
-            failed.append(e['code']); continue   # 하루 빠진 ETF는 run_actions가 직전 보유를 이어 씀
+        g = site_grid(e['code'], a.date) if (a.date and e['region'] == '해외') else []
+        if g:
+            n_site += 1
+        else:
+            try:
+                g = holdings(e['code'])
+            except RuntimeError:
+                failed.append(e['code']); continue   # 하루 빠진 ETF는 run_actions가 직전 보유를 이어 씀
         time.sleep(a.sleep)
         rows = []
         if e['region'] == '국내':
@@ -192,7 +223,7 @@ def main():
                 if tk: sec[tk] = dict(ticker=tk, exchange='KRX', name_en='', name_kr=nm, instrument=kd, price_usd_master=None)
             g = []
         for k_, x in enumerate(g):
-            nm = x['STK_NM_KOR']; kd, mx, conf = M.match(nm); price = None
+            nm = x['STK_NM_KOR']; kd, mx, conf = M.match(nm, x.get('TICKER')); price = None
             if kd in ('STOCK', 'ETF') and mx and mx['price']: price = mx['price']
             if kd == 'KR_FUND':
                 it = byname.get(nm); kd = 'KR_ETF' if it else 'KR_OTHER'
@@ -210,6 +241,9 @@ def main():
         cu = next((c for c in [10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000] if c >= 0.95 * implied), None) if e['region'] == '해외' else None
         for r in rows:
             if r['value_usd_per_cu'] and cu: r['weight_pct'] = round(r['value_usd_per_cu'] / (navps * cu) * 100, 3)
+        if g and g[0].get('SRC') == 'site':   # 운용사 PDF는 비중을 직접 준다 → 그 값을 쓴다(계산값보다 정확)
+            for r, x in zip(rows, g):
+                if x.get('ETF_WEIGHT') is not None: r['weight_pct'] = x['ETF_WEIGHT']
         d = e['d']; n = e['name']
         etf_share = sum(r['weight_pct'] or 0 for r in rows if r['instrument'] in ('ETF', 'KR_ETF'))
         strat = '커버드콜·옵션' if any(k in n for k in ['커버드콜', '버퍼', '목표헤지', '프리미엄']) else ('재간접(ETF 편입)' if etf_share > 50 else '주식')
@@ -222,9 +256,10 @@ def main():
                           naver_us_weight_pct=e['us'], naver_equity_weight_pct=e['eq'], holdings_count=len(rows),
                           us_stock_weight_pct=round(sum(r['weight_pct'] or 0 for r in rows if r['instrument'] in ('STOCK', 'KR_STOCK')), 1),
                           nav_per_share_krw=bycode[e['code']]['nav'], cu_size_est=cu, fx_usdkrw=fx,
-                          source_date=rows[0]['source_date'] if rows else None))
+                          source_date=rows[0]['source_date'] if rows else None,
+                          holdings_src=('site' if (g and g[0].get('SRC') == 'site') else 'wisereport')))
         out_f += rows
-    day = (out_f[0]['source_date'] if out_f else time.strftime('%Y-%m-%d'))
+    day = max((r['source_date'] for r in out_f if r['source_date']), default=time.strftime('%Y-%m-%d'))   # ETF마다 날짜가 다를 수 있음(홈페이지 그날 / WiseReport 하루 전)
     def w(fn, rs):
         if not rs: return
         with open(os.path.join(a.out, fn), 'w', newline='', encoding='utf-8') as f:
@@ -234,7 +269,8 @@ def main():
     w('unmatched_names_%s.csv' % day, [dict(raw_name=k, n_rows=v) for k, v in unm.most_common()])
     with open(os.path.join(a.out, 'failed_codes.txt'), 'w') as fh:
         fh.write('\n'.join(failed))
-    print('ETF', len(out_e), '보유 행', len(out_f), '미매칭', len(unm), '못 받은 ETF', len(failed), '기준일', day)
+    print('ETF', len(out_e), '보유 행', len(out_f), '미매칭', len(unm), '못 받은 ETF', len(failed), '기준일', day,
+          '/ 운용사 홈페이지', n_site, '· WiseReport', len(out_e) - n_site, collections.Counter(e['source_date'] for e in out_e).most_common())
 
 if __name__ == '__main__':
     main()

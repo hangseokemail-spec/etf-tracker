@@ -618,8 +618,10 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     for (const e of D.etfs) { const m = bw.get(e.house) || new Map(); m.set(e.brand, (m.get(e.brand) || 0) + e.aum + 1); bw.set(e.house, m); }
     BRAND = new Map([...bw].map(([h, m]) => [h, [...m].sort((a, b) => b[1] - a[1])[0][0]]));
     const asofR = (Object.values(D.perf)[0] || {}).asof;
-    $('meta').textContent = D.past ? `지난 기록 보는 중 · 보유 ${md(D.meta.asof)} · 수익률 ${md(asofR)} 종가 기준`
-      : `보유 기준일 ${md(D.meta.asof)} · 수익률 ${md(asofR)} 종가 · 만든 시각 ${D.meta.made}`;
+    const late = D.etfs.filter((e) => e.asof && e.asof < D.meta.asof).length;
+    const lateTxt = late ? ` (${D.etfs.length - late}개는 운용사 홈페이지 그날 자료, ${late}개는 하루 늦게 나오는 WiseReport라 전날 보유)` : '';
+    $('meta').textContent = D.past ? `지난 기록 보는 중 · 보유 ${md(D.meta.asof)}${lateTxt} · 수익률 ${md(asofR)} 종가 기준`
+      : `보유 기준일 ${md(D.meta.asof)}${lateTxt} · 수익률 ${md(asofR)} 종가 · 만든 시각 ${D.meta.made}`;
   }
 
   // ---------- 기준일(달력) ----------
@@ -865,7 +867,7 @@ html.seoks .btn{background:var(--acc);color:#16264a}
     const e = etfMap.get(S.etf);
     const f = (l, v) => el('div', null, el('div', {class: 'fl'}, l), el('div', {class: 'fv'}, v == null || v === '' ? '—' : v));
     $('e-facts').replaceChildren(f('운용사', e.house), f('구분', `${e.region} · ${e.strategy}` + (e.rule && e.rule !== e.strategy ? ` (AI 분류 · 규칙으로는 ${e.rule})` : '')), f('테마(AI)', (e.themes || []).join(' · ') || null), f('AI 근거', ((AIN.class[e.code] || (D.ai && D.ai.cls && D.ai.cls[e.code])) || {}).why || null), ...(e.aiSays ? [f('AI 판단', `${e.aiSays}로 봄(계산은 규칙 분류대로)`)] : []), f('순자산', `${nf0.format(e.aum)}억`),
-      f('구성종목', `${e.n}개`), f('총보수', e.fee == null ? '—' : `${e.fee}%`), f('상장일', e.listed), f('비교지수', e.index), f('CU', e.cu ? `${nf0.format(e.cu)}좌 (${e.cu_src})` : '—'), f('코드', e.code));
+      f('구성종목', `${e.n}개`), f('보유 기준일', e.asof ? `${md(e.asof)} · ${e.src === 'site' ? '운용사 홈페이지' : 'WiseReport'}` : null), f('총보수', e.fee == null ? '—' : `${e.fee}%`), f('상장일', e.listed), f('비교지수', e.index), f('CU', e.cu ? `${nf0.format(e.cu)}좌 (${e.cu_src})` : '—'), f('코드', e.code));
     const bl = ['QQQ', 'SPY'];
     $('e-phead').replaceChildren(el('th', null, ''), ...PER.map((p) => el('th', {class: 'num'}, PLAB[p])));
     $('e-pbody').replaceChildren(el('tr', null, td(e.name), ...PER.map((p) => td(pct(ret(e.code, p)), 'num ' + sgn(ret(e.code, p))))),
