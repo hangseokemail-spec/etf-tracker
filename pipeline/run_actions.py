@@ -622,8 +622,8 @@ def main():
             print('보유 수집 25분 넘어 끊음(%d번째)' % attempt)
             if attempt == 2:
                 raise
-            for f in glob.glob(os.path.join(tmp, '*')):
-                os.remove(f)
+            for fn_ in glob.glob(os.path.join(tmp, '*')):
+                os.remove(fn_)
     D = sorted(glob.glob(os.path.join(tmp, 'dim_etf_*.csv')))[-1][-14:-4]
     if pdate and D < pdate:
         print('NO_UPDATE (더 옛날 자료)')
