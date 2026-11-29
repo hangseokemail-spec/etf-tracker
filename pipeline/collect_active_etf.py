@@ -100,13 +100,17 @@ def is_equity_active(i):
 
 NON_US = re.compile(r'차이나|중국|홍콩|인도|일본|베트남|유럽|대만|China|India|Japan')
 
-def us_related(name, us, cp, tab):
-    """미국 주식과 연관된 액티브 ETF인가: 이름에 '미국'이 있거나, 자산 중 미국 비중 40% 이상.
-    국가 비중 자료가 없으면 해외 주식 탭이면서 다른 나라 이름이 없는 것."""
-    if '미국' in name:
+# 선생님이 콕 집어 넣은 ETF(2026-11-30 06:34 "이 셋도 넣어줘") — 미국 비중과 상관없이 넣고, 미국 종목만 쓴다
+FORCE_US = {'0174B0': 'KoAct 글로벌AI메모리반도체액티브', '0132D0': 'KoAct 글로벌K컬처밸류체인액티브',
+            '0219B0': 'KoAct 광통신&위성네트워크액티브'}
+
+def us_related(name, us, cp, tab, code=''):
+    """미국 주식과 연관된 액티브 ETF인가: 이름에 '미국'이 있거나, 자산 중 미국 비중 50% 이상(2026-11-30 선생님, 예전 40%),
+    또는 FORCE_US. 국가 비중 자료가 없으면 해외 주식 탭이면서 다른 나라 이름이 없는 것."""
+    if code in FORCE_US or '미국' in name:
         return True
     if cp:
-        return (us or 0) >= 40
+        return (us or 0) >= 50
     return tab in (4, 7) and not NON_US.search(name)
 
 def usdkrw():
@@ -201,7 +205,9 @@ def main():
         cp = {x['detailTypeCode']: x['weight'] for x in (d.get('countryPortfolioList') or [])}
         eq = ap_.get('EQUITY') or 0; us = cp.get('US') or 0; kr = cp.get('KR') or 0
         region = ('국내' if kr >= 50 else '해외') if cp else ('국내' if i['etfTabCode'] in (1, 2) else '해외')
-        if not us_related(n, us, cp, i['etfTabCode']):   # 미국 상황 추적용: 미국 주식과 연관된 것만(2026-11-25)
+        if i['itemcode'] in FORCE_US:
+            region = '해외'   # 미국 종목 티커를 맞추려고(국내 종목은 빠져도 됨 — 미국 주식만 씀)
+        if not us_related(n, us, cp, i['etfTabCode'], i['itemcode']):   # 미국 상황 추적용: 미국 주식과 연관된 것만(2026-11-25)
             continue
         etfs.append(dict(code=i['itemcode'], name=n, d=d, eq=eq, us=us, kr=kr, region=region, tab=i['etfTabCode']))
     KRM = kr_master() if any(e['region'] == '국내' for e in etfs) else {}
