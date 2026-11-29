@@ -4,7 +4,9 @@
 > - 깃허브 액션 8개 모두 끔(disabled_manually). Claude 예약 없음. 웹앱(`docs/index.html`)은 폐간 안내 한 장으로 바꿨고, 한국 서버 수집기(`server/`)는 설치 전이라 지웠다.
 > - 가판대 카드·표지·지침에서 뺐고, Seoks 통합(core/STATUS.md 폐간, 신선도 감시 줄 뺌). PLAN·카드·브리지·주문서의 etf는 지휘 본부 몫으로 넘김.
 > - **데이터는 지우지 않는다**: `data/`·`docs/data.json`·`docs/days/`(잠김), BigQuery `etf_tracker`, 구글 드라이브 자료·인수인계서는 그대로 둔다.
-> - 선생님이 다시 시작하라고 하기 전에는 액션을 켜거나 앱을 되살리지 않는다. 아래는 폐간 전 기록이다.
+> - 선생님이 다시 시작하라고 하기 전에는 액션을 켜거나 앱을 되살리지 않는다.
+> - **예외 하나 — O-etf-2(2026-11-29 선생님: "매일 액티브 etf의 변화는 추적 … 총평에 언급은 하자. 미국 주식 기준으로만")**: `pipeline/us_changes.py`가 기존 수집 코드로 주식형 액티브 ETF의 **미국 주식** 보유 변화만 계산해 비공개 원장 seoks-ledger `snap/etf/us_changes/<발행일>.json`(일간지 04:40이 읽음)·`us_hold/state.json`에 쓴다. 돌리는 곳은 허브 서버 실행기 작업 `etf-us-changes`(평일 20:10·화~토 03:30, 비밀값 없음) — 깃허브 액션·화면·BigQuery는 그대로 꺼 둔다. 결과는 공개 저장소에 두지 않는다. 지우지 말 것.
+> - 아래는 폐간 전 기록이다.
 
 
 이 앱은 Seoks 통합 계획(https://github.com/hangseokemail-spec/hangseokemail-spec.github.io/blob/main/core/PLAN.md)을 따른다. 원천 수집·휴장일·종목 이름표는 core/에서 읽고, 계약(5절)을 바꿀 때는 STATUS.md에 먼저 적는다.
