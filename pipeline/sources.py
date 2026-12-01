@@ -214,7 +214,7 @@ def fetch(house, param, d, retries=4):
         except Throttled:
             time.sleep(60 * (i + 1))
             last = 'throttled'
-        except Exception as e:   # 네트워크·형식 오류
-            last = type(e).__name__
+        except Exception as e:   # 네트워크·형식 오류 — 까닭을 짧게 남김(12/2 O-etf-3: 서버에서 RISE·KIWOOM URLError)
+            last = (type(e).__name__ + ' ' + str(getattr(e, 'reason', '') or e))[:90]
             time.sleep(min(60, 4 * 2 ** i))
     raise RuntimeError(last or 'fail')
