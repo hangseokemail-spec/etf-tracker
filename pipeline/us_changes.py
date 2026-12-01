@@ -1,12 +1,17 @@
 """국내 액티브 ETF의 '미국 주식' 보유 변화 — 하루 한 장 (주문 O-etf-2, 2026-11-29 선생님 지시).
 
 트래커 화면은 폐간(11/28)이지만, 일간지 총평에 쓸 재료만 코드로 만든다(Claude 토큰 없음, 비밀값 없음).
-  1) collect_active_etf.py 그대로 수집(네이버 목록·WiseReport·운용사 PDF TIME/ACE/KODEX, 한투 '공개' 종목 마스터)
-  2) 전략 '주식' ETF의 미국 주식(STOCK) 보유만 ETF마다 직전 보유일과 비교
+  1) collect_active_etf.py 그대로 수집(네이버 목록·WiseReport·운용사 PDF, 한투 '공개' 종목 마스터)
+     — 12/2 O-etf-3: 서버(서울)는 모든 집(TIME·ACE·KODEX·KoAct·TIGER·RISE·KIWOOM)의 그날 PDF를 받는다. 대응표에 없는
+       TIGER(ISIN)·KIWOOM(코드)·KoAct(삼성액티브 목록의 fId)도 이름 머리로 찾아 받는다. 홈페이지 원천이 없는 집
+       (SOL·PLUS·HANARO·에셋플러스·마이티)과 실패한 ETF만 WiseReport(하루 늦음 → late). 집마다 결과는 site_probe에.
+  2) 전략 '주식' ETF의 미국 주식(STOCK) 보유만 ETF마다 '바로 앞 한국 거래일'(허브 core/calendar.json) 보유와 비교 —
+     앞 거래일 보유가 빠졌으면 비교하지 않는다(nocmp). 사흘 넘게 수집에 안 들어온 ETF는 state에서 뺀다(dropped).
   3) 비공개 원장 seoks-ledger에 쓴다
        snap/etf/us_hold/state.json          ETF마다 직전(prev)·지금(cur) 보유 — 다음 비교용
        snap/etf/us_changes/<발행일>.json    일간지가 04:40에 읽는 한 장
-사용: python3 pipeline/us_changes.py --ledger <seoks-ledger 폴더> [--date YYYY-MM-DD] [--if-missing] [--csv 폴더]
+사용: python3 pipeline/us_changes.py --ledger <seoks-ledger 폴더> [--date YYYY-MM-DD] [--if-missing|--if-late] [--csv 폴더]
+  --if-late 그 발행일 파일이 이미 있고 하루 늦은 ETF가 없으면 건너뜀(예비 회차 21:40·03:30)
   --date   운용사 홈페이지 보유 날짜(없으면 KST 16시 뒤면 오늘, 아니면 직전 평일)
   --csv    이미 받은 수집 결과 폴더(시험용 — 수집을 건너뜀)
 발행일: KST 12시 전에 돌면 오늘, 뒤면 다음 날(저녁에 돌아 다음 아침 호가 읽음).
@@ -32,23 +37,106 @@ def holdings_day(now):
     return d.isoformat()
 
 
+CLOSED = set()   # 한국 휴장일(허브 core/calendar.json kr.closed) — main에서 채움
+
+
+def prev_bday(d):
+    """d(YYYY-MM-DD) 바로 앞 한국 거래일."""
+    x = dt.date.fromisoformat(d) - dt.timedelta(days=1)
+    while x.weekday() >= 5 or x.isoformat() in CLOSED:
+        x -= dt.timedelta(days=1)
+    return x.isoformat()
+
+
 def edition_day(now):
     d = now.date() + (dt.timedelta(days=1) if now.hour >= 12 else dt.timedelta(0))
     return d.isoformat()
 
 
+PROBE = {}   # 코드 → 운용사 홈페이지 결과(행 수 또는 실패 까닭) — 출력 site_probe에
+
+
+def koact_catalog():
+    """삼성액티브 KoAct 전체 목록에서 종목코드 → fId (대응표에 없는 새 KoAct용). 못 받으면 빈 dict."""
+    import sources as SRC
+    out = {}
+    for page in range(1, 11):
+        try:
+            j = json.loads(SRC.http('https://www.samsungactive.co.kr/api/v1/product/etf.do?pageNo=%d' % page, timeout=20))
+        except Exception as e:   # 목록을 못 받으면 대응표만 쓴다
+            PROBE['_koact_catalog'] = type(e).__name__
+            break
+        rows = j.get('etfs') or (j.get('data') or {}).get('etfs') or []
+        if not rows:
+            break
+        new = 0
+        for r in rows:
+            c, f = str(r.get('stkTicker') or '').strip(), r.get('fId')
+            if c and f and c not in out:
+                out[c] = f; new += 1
+        if not new:
+            break
+    return out
+
+
 def collect(out, day):
     import collect_active_etf as C
-    orig = C.site_grid
+    import registry as REG
+    import sources as SRC
+    # 서버는 한국(서울)이라 해외 IP를 막던 TIGER·KoAct·RISE·KIWOOM도 닿는다 → 모든 집의 그날 보유(O-etf-3, 12/2)
+    C.SITE_HOUSES = [h for h in (os.environ.get('US_SITE_HOUSES') or ','.join(REG.HOUSES)).split(',') if h]
+    brand = {}
+    orig_list = C.etf_list
 
-    def site_only(code, d):
-        # 러너가 못 닿는 집의 '한국 서버 우편함' 자료는 잠겨 있어(비밀번호) 쓰지 않는다 → WiseReport로 채움
-        import registry as REG
-        house, _ = REG.source_of(code)
-        if house not in C.SITE_HOUSES:
+    def etf_list():
+        items = orig_list()
+        for i in items:
+            brand[i['itemcode']] = (i.get('itemname') or '').split(' ')[0]
+        return items
+    C.etf_list = etf_list
+    kcat = {}
+    orig_src = REG.source_of
+
+    def source_of(code):
+        h, p = orig_src(code)
+        if h:
+            return h, p
+        b = brand.get(code)
+        if b == 'TIGER':
+            return 'TIGER', REG.isin(code)          # 미래에셋은 ISIN만 있으면 된다
+        if b == 'KIWOOM':
+            return 'KIWOOM', code
+        if b == 'KoAct':
+            if not kcat and '_koact_catalog' not in PROBE:
+                kcat.update(koact_catalog() or {'_': None})
+            if kcat.get(code):
+                return 'KoAct', kcat[code]
+        return None, None
+    REG.source_of = source_of
+    orig_fetch = SRC.fetch
+
+    def fetch(house, param, d, retries=4):
+        try:
+            echo, rows = orig_fetch(house, param, d, retries)
+        except RuntimeError as e:
+            fetch.last = '%s 실패(%s)' % (house, e)
+            raise
+        fetch.last = '%s %d행%s' % (house, len(rows or []), '' if (echo is None or echo == d) else ' 날짜 %s' % echo)
+        return echo, rows
+    fetch.last = ''
+    SRC.fetch = fetch
+    orig_grid = C.site_grid
+
+    def site_grid(code, d):
+        h, _ = source_of(code)
+        if not h:
+            PROBE[code] = '홈페이지 원천 없음(%s)' % (brand.get(code) or '?')
             return []
-        return orig(code, d)
-    C.site_grid = site_only
+        fetch.last = ''
+        g = orig_grid(code, d)
+        PROBE[code] = ('그날 %d행' % len(g)) if g else (fetch.last or '%s 자료 없음' % h)
+        return g
+    C.site_grid = site_grid
     argv = sys.argv
     sys.argv = ['collect_active_etf.py', '--out', out, '--date', day]
     try:
@@ -93,7 +181,14 @@ def snapshot(folder):
     return snap
 
 
-def update_state(state, snap):
+def update_state(state, snap, today):
+    """snap을 state에 넣고, 사흘 넘게 안 들어온 ETF(수집 범위에서 빠짐 — 예: 11/30 미국 비중 50% 규칙)는 state에서 뺀다."""
+    dropped = []
+    for code in list(state):
+        cur = (state[code] or {}).get('cur') or {}
+        if code not in snap and cur.get('date') and (dt.date.fromisoformat(today) - dt.date.fromisoformat(cur['date'])).days > 3:
+            dropped.append(dict(code=code, name=cur.get('name'), last=cur.get('date')))
+            del state[code]
     for code, s in snap.items():
         e = state.get(code) or {}
         cur = e.get('cur')
@@ -103,17 +198,31 @@ def update_state(state, snap):
             continue   # 더 옛날 자료가 들어오면 무시
         e['cur'] = s
         state[code] = e
-    return state
+    return state, dropped
 
 
 def compare(state):
     new, out, up, down, asof, prev_asof = [], [], [], [], [], []
+    dates, nocmp = [], []
     votes = defaultdict(lambda: defaultdict(int))   # ticker → house → +산 ETF수 −판 ETF수
     names = {}
     n = 0
+    top = max(((e.get('cur') or {}).get('date') or '' for e in state.values()), default='')
     for code, e in sorted(state.items()):
         cur, prev = e.get('cur'), e.get('prev')
-        if not cur or not prev or not (cur.get('date') and prev.get('date')) or cur['date'] <= prev['date']:
+        if not cur:
+            continue
+        late = bool(cur.get('date') and top and cur['date'] < top)
+        row = dict(code=code, name=cur.get('name'), house=cur.get('house'), date=cur.get('date'), src=cur.get('src'),
+                   prev=(prev or {}).get('date'), late=late)
+        # 비교는 '바로 앞 거래일' 보유와만(O-etf-3). 앞 거래일 보유가 빠졌으면 이틀치가 섞이므로 비교하지 않는다.
+        ok = bool(prev and cur.get('date') and prev.get('date') and prev['date'] == prev_bday(cur['date']))
+        e['cmp'] = 'ok' if ok else 'nocmp'
+        row['cmp'] = e['cmp']
+        dates.append(row)
+        if not ok:
+            nocmp.append(dict(code=code, name=cur.get('name'), date=cur.get('date'), prev=(prev or {}).get('date'),
+                              why='앞 보유 없음' if not prev else ('앞 거래일(%s) 보유 빠짐' % prev_bday(cur['date']))))
             continue
         n += 1
         asof.append(cur['date']); prev_asof.append(prev['date'])
@@ -125,15 +234,15 @@ def compare(state):
         for t, (q, w, nm) in H.items():
             names[t] = nm
             if t not in P:
-                new.append(dict(ticker=t, name=nm, etf=etf, house=house, weight=w))
+                new.append(dict(ticker=t, name=nm, etf=etf, house=house, weight=w, late=late))
                 votes[t][house] += 1
                 continue
             pq, pw = P[t][0] * k, P[t][1]
             if w is not None and pw is not None:
                 if w - pw >= WSTEP:
-                    up.append(dict(ticker=t, name=nm, etf=etf, house=house, w_prev=pw, w_now=w))
+                    up.append(dict(ticker=t, name=nm, etf=etf, house=house, w_prev=pw, w_now=w, late=late))
                 elif w - pw <= -WSTEP:
-                    down.append(dict(ticker=t, name=nm, etf=etf, house=house, w_prev=pw, w_now=w))
+                    down.append(dict(ticker=t, name=nm, etf=etf, house=house, w_prev=pw, w_now=w, late=late))
             if pq and q:
                 if q / pq > 1 + QSTEP:
                     votes[t][house] += 1
@@ -142,7 +251,7 @@ def compare(state):
         for t, (q, w, nm) in P.items():
             if t not in H:
                 names[t] = nm
-                out.append(dict(ticker=t, name=nm, etf=etf, house=house, weight=w))
+                out.append(dict(ticker=t, name=nm, etf=etf, house=house, weight=w, late=late))
                 votes[t][house] -= 1
     cons = []
     for t, hv in votes.items():
@@ -154,7 +263,7 @@ def compare(state):
     new.sort(key=lambda r: -(r['weight'] or 0)); out.sort(key=lambda r: -(r['weight'] or 0))
     up.sort(key=lambda r: -(r['w_now'] - r['w_prev'])); down.sort(key=lambda r: r['w_now'] - r['w_prev'])
     return dict(etfs=n, asof=max(asof) if asof else None, prev_asof=min(prev_asof) if prev_asof else None,
-                new=new, out=out, up=up, down=down, consensus=cons[:20])
+                new=new, out=out, up=up, down=down, consensus=cons[:20], dates=dates, nocmp=nocmp, top=top)
 
 
 def josa(word, a, b):
@@ -192,6 +301,9 @@ def main():
     ap.add_argument('--ledger', required=True)
     ap.add_argument('--date', default='')
     ap.add_argument('--if-missing', action='store_true')
+    ap.add_argument('--if-late', action='store_true', help='그 발행일 파일이 있고 하루 늦은 ETF가 없으면 건너뜀(예비 회차)')
+    ap.add_argument('--calendar', default=os.path.join(os.environ.get('RUNNER_HUB', ''), 'core', 'calendar.json'),
+                    help='허브 core/calendar.json(한국 휴장일) — 없으면 주말만 뺀다')
     ap.add_argument('--csv', default='')
     ap.add_argument('--edition', default='', help='발행일 강제(시험용)')
     a = ap.parse_args()
@@ -202,6 +314,17 @@ def main():
     of, sf = os.path.join(od, ed + '.json'), os.path.join(sd, 'state.json')
     if a.if_missing and os.path.exists(of):
         print('이미 있음:', of); return
+    if a.if_late and os.path.exists(of):
+        try:
+            old = json.load(open(of, encoding='utf-8'))
+        except ValueError:
+            old = {}
+        if old.get('counts') and not old['counts'].get('late'):
+            print('하루 늦은 ETF 없음 — 건너뜀:', of); return
+    try:
+        CLOSED.update((json.load(open(a.calendar, encoding='utf-8')).get('kr') or {}).get('closed') or {})
+    except (OSError, ValueError):
+        print('달력 없음 — 주말만 빼고 앞 거래일을 잡는다')
     folder = a.csv
     if not folder:
         folder = tempfile.mkdtemp(prefix='us_changes_')
@@ -210,15 +333,25 @@ def main():
     if not snap:
         print('수집 결과에 주식형 ETF의 미국 주식 보유가 없음 — 아무것도 쓰지 않음'); sys.exit(1)
     state = json.load(open(sf, encoding='utf-8')) if os.path.exists(sf) else {}
-    state = update_state(state, snap)
-    json.dump(state, open(sf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    state, dropped = update_state(state, snap, a.date or holdings_day(now))
     r = compare(state)
+    json.dump(state, open(sf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    same = sum(1 for x in r['dates'] if not x['late'])
+    late = [x for x in r['dates'] if x['late']]
+    counts = dict(total=len(r['dates']), same_day=same, late=len(late), nocmp=len(r['nocmp']), compared=r['etfs'],
+                  site=sum(1 for x in r['dates'] if x['src'] == 'site'))
+    probe = {k: v for k, v in PROBE.items()}
     res = dict(date=ed, asof=r['asof'], prev_asof=r['prev_asof'], etfs=r['etfs'], new=r['new'], out=r['out'],
                up=r['up'], down=r['down'], consensus=r['consensus'], notable=notable(r),
+               counts=counts, headline='그날(%s) 보유 %d개 · 하루 늦음 %d개 · 비교 못 함 %d개' % (r['top'], same, len(late), len(r['nocmp'])),
+               late=[dict(code=x['code'], name=x['name'], date=x['date'], src=x['src'], why=probe.get(x['code'], '')) for x in late],
+               nocmp=r['nocmp'], dropped=dropped, etf_dates=r['dates'], site_probe=probe,
                made_at=now.strftime('%Y-%m-%d %H:%M KST'),
-               note='국내 상장 주식형 액티브 ETF(미국 관련) 중 전략 주식만, 미국 주식만. 비교는 ETF마다 직전 보유일 대비'
-                    '(운용사 홈페이지 TIME·ACE·KODEX는 그날, 나머지는 WiseReport라 하루 늦음). 매수·매도 권유 아님.')
+               note='국내 상장 주식형 액티브 ETF(미국 관련) 중 전략 주식만, 미국 주식만. 비교는 ETF마다 바로 앞 한국 거래일 보유 대비'
+                    '(앞 거래일 보유가 빠진 ETF는 비교하지 않고 nocmp에). 보유는 운용사 홈페이지 그날 자료가 먼저, 홈페이지 원천이 없거나 실패한 ETF만 '
+                    'WiseReport(하루 늦음 — late, 행마다 late 표시). 매수·매도 권유 아님.')
     json.dump(res, open(of, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print(res['headline'])
     print('발행일', ed, '비교 ETF', r['etfs'], '기준일', r['asof'], '←', r['prev_asof'], '신규', len(r['new']),
           '편출', len(r['out']), '비중↑', len(r['up']), '비중↓', len(r['down']), '합의', len(r['consensus']))
 
