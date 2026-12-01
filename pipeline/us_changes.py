@@ -6,7 +6,8 @@
        TIGER(ISIN)·KIWOOM(코드)·KoAct(삼성액티브 목록의 fId)도 이름 머리로 찾아 받는다. 홈페이지 원천이 없는 집
        (SOL·PLUS·HANARO·에셋플러스·마이티)과 실패한 ETF만 WiseReport(하루 늦음 → late). 집마다 결과는 site_probe에.
   2) 전략 '주식' ETF의 미국 주식(STOCK) 보유만 ETF마다 '바로 앞 한국 거래일'(허브 core/calendar.json) 보유와 비교 —
-     앞 거래일 보유가 빠졌으면 비교하지 않는다(nocmp). 사흘 넘게 수집에 안 들어온 ETF는 state에서 뺀다(dropped).
+     앞 거래일 보유가 빠졌거나, 원천이 바뀌었거나(홈페이지↔WiseReport), 새 보유 없이 같은 보유일이 이미 앞 호에 실렸으면
+     비교하지 않는다(nocmp, 까닭 why). 사흘 넘게 수집에 안 들어온 ETF는 state에서 뺀다(dropped).
   3) 비공개 원장 seoks-ledger에 쓴다
        snap/etf/us_hold/state.json          ETF마다 직전(prev)·지금(cur) 보유 — 다음 비교용
        snap/etf/us_changes/<발행일>.json    일간지가 04:40에 읽는 한 장
@@ -201,7 +202,7 @@ def update_state(state, snap, today):
     return state, dropped
 
 
-def compare(state):
+def compare(state, ed=''):
     new, out, up, down, asof, prev_asof = [], [], [], [], [], []
     dates, nocmp = [], []
     votes = defaultdict(lambda: defaultdict(int))   # ticker → house → +산 ETF수 −판 ETF수
@@ -217,13 +218,21 @@ def compare(state):
                    prev=(prev or {}).get('date'), late=late)
         # 비교는 '바로 앞 거래일' 보유와만(O-etf-3). 앞 거래일 보유가 빠졌으면 이틀치가 섞이므로 비교하지 않는다.
         ok = bool(prev and cur.get('date') and prev.get('date') and prev['date'] == prev_bday(cur['date']))
+        why = '앞 보유 없음' if not prev else ('앞 거래일(%s) 보유 빠짐' % prev_bday(cur['date']))
+        if ok and prev.get('src') and cur.get('src') and prev['src'] != cur['src']:
+            # 홈페이지(티커·운용사 비중)와 WiseReport(이름 맞춤·계산 비중)는 같은 보유도 다르게 나와 거짓 변화가 생긴다(12/2 확인)
+            ok, why = False, '원천 바뀜(%s→%s) — 이날은 비교하지 않음' % (prev['src'], cur['src'])
+        rep = e.get('rep') or []
+        if ok and len(rep) == 2 and rep[0] == cur['date'] and ed and rep[1] != ed:
+            ok, why = False, '새 보유 없음 — 이 보유일 변화는 %s 호에 이미 실림' % rep[1]
         e['cmp'] = 'ok' if ok else 'nocmp'
         row['cmp'] = e['cmp']
         dates.append(row)
         if not ok:
-            nocmp.append(dict(code=code, name=cur.get('name'), date=cur.get('date'), prev=(prev or {}).get('date'),
-                              why='앞 보유 없음' if not prev else ('앞 거래일(%s) 보유 빠짐' % prev_bday(cur['date']))))
+            nocmp.append(dict(code=code, name=cur.get('name'), date=cur.get('date'), prev=(prev or {}).get('date'), why=why))
             continue
+        if ed:
+            e['rep'] = [cur['date'], ed]
         n += 1
         asof.append(cur['date']); prev_asof.append(prev['date'])
         H, P, house, etf = cur['h'], prev['h'], cur['house'], cur['name']
@@ -305,6 +314,7 @@ def main():
     ap.add_argument('--calendar', default=os.path.join(os.environ.get('RUNNER_HUB', ''), 'core', 'calendar.json'),
                     help='허브 core/calendar.json(한국 휴장일) — 없으면 주말만 뺀다')
     ap.add_argument('--csv', default='')
+    ap.add_argument('--recompute', action='store_true', help='수집 없이 state로 그 발행일 파일만 다시 계산(규칙을 고친 뒤)')
     ap.add_argument('--edition', default='', help='발행일 강제(시험용)')
     a = ap.parse_args()
     now = dt.datetime.now(KST)
@@ -325,16 +335,21 @@ def main():
         CLOSED.update((json.load(open(a.calendar, encoding='utf-8')).get('kr') or {}).get('closed') or {})
     except (OSError, ValueError):
         print('달력 없음 — 주말만 빼고 앞 거래일을 잡는다')
-    folder = a.csv
-    if not folder:
-        folder = tempfile.mkdtemp(prefix='us_changes_')
-        collect(folder, a.date or holdings_day(now))
-    snap = snapshot(folder)
-    if not snap:
-        print('수집 결과에 주식형 ETF의 미국 주식 보유가 없음 — 아무것도 쓰지 않음'); sys.exit(1)
     state = json.load(open(sf, encoding='utf-8')) if os.path.exists(sf) else {}
-    state, dropped = update_state(state, snap, a.date or holdings_day(now))
-    r = compare(state)
+    if a.recompute:
+        old = json.load(open(of, encoding='utf-8')) if os.path.exists(of) else {}
+        PROBE.update(old.get('site_probe') or {})
+        dropped = old.get('dropped') or []
+    else:
+        folder = a.csv
+        if not folder:
+            folder = tempfile.mkdtemp(prefix='us_changes_')
+            collect(folder, a.date or holdings_day(now))
+        snap = snapshot(folder)
+        if not snap:
+            print('수집 결과에 주식형 ETF의 미국 주식 보유가 없음 — 아무것도 쓰지 않음'); sys.exit(1)
+        state, dropped = update_state(state, snap, a.date or holdings_day(now))
+    r = compare(state, ed)
     json.dump(state, open(sf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     same = sum(1 for x in r['dates'] if not x['late'])
     late = [x for x in r['dates'] if x['late']]
