@@ -10,6 +10,7 @@ import io
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
@@ -188,9 +189,43 @@ def rise_pdf(fund, d):
 
 
 # ── 키움 KIWOOM ────────────────────────────────────────────────
+_BR = {}
+
+
+def _browser_post(page_url, url, form):
+    """보통 크롬으로 page_url을 열고 그 안에서 POST — 키움 사이트는 중간 인증서를 빠뜨려 파이썬은 열지 못하지만(검증 실패)
+    크롬은 AIA로 중간 인증서를 받아 정상 검증한다(서버 시험 12/2 21:36 O-etf-4). 검증을 끄지 않는다. 크롬은 한 번만 띄운다."""
+    if 'page' not in _BR:
+        import atexit
+        from playwright.sync_api import sync_playwright
+        pw = sync_playwright().start()
+        b = pw.chromium.launch()
+        _BR.update(pw=pw, b=b, page=b.new_page(locale='ko-KR'))
+
+        def _close():
+            try:
+                _BR['b'].close()
+                _BR['pw'].stop()
+            except Exception:
+                pass
+        atexit.register(_close)
+    pg = _BR['page']
+    if not pg.url.startswith(page_url):
+        pg.goto(page_url, timeout=40000, wait_until='domcontentloaded')
+    txt = pg.evaluate("""async ([u, f]) => { const r = await fetch(u, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'}, body: new URLSearchParams(f).toString()}); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.text(); }""", [url, form])
+    return txt.encode('utf-8')
+
+
 def kiwoom_pdf(code, d):
-    j = json.loads(http('https://www.kiwoometf.com/service/etf/KO02010200MAjax4', {'schGubun1': code, 'startDate': d},
-                        {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'}))
+    url = 'https://www.kiwoometf.com/service/etf/KO02010200MAjax4'
+    form = {'schGubun1': code, 'startDate': d}
+    try:
+        raw = http(url, form, {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'})
+    except urllib.error.URLError as e:
+        if 'CERTIFICATE_VERIFY_FAILED' not in str(getattr(e, 'reason', e)):
+            raise
+        raw = _browser_post('https://www.kiwoometf.com/', url, form)
+    j = json.loads(raw)
     out, echo = [], None
     for x in j.get('pdfList') or []:
         echo = re.sub(r'\D', '', x.get('businessDate') or '') or echo
@@ -199,7 +234,6 @@ def kiwoom_pdf(code, d):
             continue
         out.append(row(c, x.get('itemTitle'), c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', fnum(x.get('volume')), fnum(x.get('assessment')), fnum(x.get('ratio'))))
     return echo, out
-
 
 # ── 신한 SOL ───────────────────────────────────────────────────
 SOL_FUND = {'0118S0': '211099', '494210': '211064'}   # 상장코드 → 신한 펀드코드(없으면 검색 API로 채움)
