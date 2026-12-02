@@ -1,4 +1,4 @@
 [
- {"id": "db_pdf_dl", "url": "https://db-asset.com/fund/download/13536"},
- {"id": "db_fund2", "url": "https://db-asset.com/front/kr/fund/42200"}
+ {"id": "kiwoom_br", "browser": true, "url": "https://www.kiwoometf.com/", "post": {"url": "https://www.kiwoometf.com/service/etf/KO02010200MAjax4", "form": {"schGubun1": "459790", "startDate": "20261202"}}},
+ {"id": "rise_br", "browser": true, "url": "https://www.riseetf.co.kr/", "timeout": 30}
 ]

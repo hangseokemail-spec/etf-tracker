@@ -36,6 +36,31 @@ def get(url, timeout):
         return {'status': None, 'sec': round(time.time() - t0, 1), 'err': (type(e).__name__ + ' ' + str(getattr(e, 'reason', '') or e))[:160]}, b''
 
 
+def browser(items, out):
+    """보통 크롬(인증서 검증 그대로 — 크롬은 빠진 중간 인증서를 AIA로 스스로 받는다)으로 페이지를 열고, 그 페이지 안에서 fetch."""
+    from playwright.sync_api import sync_playwright
+    res = {}
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page(user_agent=UA['User-Agent'], locale='ko-KR')
+        for it in items:
+            t0 = time.time()
+            r = {'url': it['url']}
+            try:
+                resp = pg.goto(it['url'], timeout=it.get('timeout', 30) * 1000, wait_until='domcontentloaded')
+                r['status'] = resp.status if resp else None
+                if it.get('post'):
+                    txt = pg.evaluate("""async ([u, f]) => { const r = await fetch(u, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'}, body: new URLSearchParams(f).toString()}); return r.status + ' ' + (await r.text()); }""", [it['post']['url'], it['post']['form']])
+                    r['post'] = txt[:3]
+                    open(os.path.join(out, it['id'] + '.post.txt'), 'w', encoding='utf-8').write(txt[:300_000])
+            except Exception as e:
+                r['err'] = (type(e).__name__ + ' ' + str(e))[:200]
+            r['sec'] = round(time.time() - t0, 1)
+            res[it['id']] = r
+        b.close()
+    return res
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--urls', required=True)
@@ -44,7 +69,15 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     items = json.load(open(a.urls, encoding='utf-8'))
     res = {'made_at': time.strftime('%Y-%m-%d %H:%M:%S'), 'items': {}}
+    br = [it for it in items if it.get('browser')]
+    if br:
+        try:
+            res['items'].update(browser(br, a.out))
+        except Exception as e:
+            res['browser_err'] = (type(e).__name__ + ' ' + str(e))[:200]
     for it in items:
+        if it.get('browser'):
+            continue
         meta, body = get(it['url'], it.get('timeout', 30))
         meta['url'] = it['url']
         if body:
