@@ -15,6 +15,13 @@
   --if-late 그 발행일 파일이 이미 있고 하루 늦은 ETF가 없으면 건너뜀(예비 회차 21:40·03:30)
   --date   운용사 홈페이지 보유 날짜(없으면 KST 16시 뒤면 오늘, 아니면 직전 평일)
   --csv    이미 받은 수집 결과 폴더(시험용 — 수집을 건너뜀)
+  --prev-date D  (12/3 O-etf-5) 원천이 WiseReport→홈페이지로 바뀐 첫날 '비교 못 함'을 풀 때: 홈페이지에서 D(앞 거래일) 보유를
+           받아, state의 prev가 D이면서 WiseReport이고 cur가 홈페이지인 ETF만 prev를 홈페이지 D 값으로 바꾼 뒤 그 발행일 파일을 다시 쓴다.
+           날짜 지정이 안 되는 원천(에셋플러스·마이티 — 가장 최근 하나만)은 저절로 건너뛴다.
+집 컴퓨터 원천(12/3 O-etf-5, 선생님 결정 ① — RISE): 서버에서 닿지 않는 집(RISE: kbam.co.kr 시간 초과)은 석스님 컴퓨터가 받아
+  비공개 원장 snap/etf/home/<집>-<YYYYMMDD>.json 으로 올린다(형식 = inbox.py 원본 형식
+  {"house": "RISE", "etfs": {"<코드>": {"days": {"YYYYMMDD": [[키, CU당수량, 비중%, 평가금액]]}, "names": {키: 이름}}}}).
+  서버는 그 집 홈페이지를 먼저 시도하고, 실패하거나 비면 조용히 이 파일을 홈페이지 원천(src=site)으로 쓴다(site_probe에 '집 컴퓨터 N행').
 발행일: KST 12시 전에 돌면 오늘, 뒤면 다음 날(저녁에 돌아 다음 아침 호가 읽음).
 공개 저장소에는 결과를 두지 않는다(ETF·운용사·종목 이름은 비공개 원장에만).
 """
@@ -27,6 +34,47 @@ KST = dt.timezone(dt.timedelta(hours=9))
 MIN_W = 0.05      # 보유로 치는 비중(%) — 트래커와 같음
 WSTEP = 1.0       # 비중 변화 기준(%p) — 주문서
 QSTEP = 0.005     # 1CU당 수량 변화 ±0.5% — 트래커 매일 수집 기준과 같음
+LEDGER = ''       # main이 채움 — 집 컴퓨터 원천(snap/etf/home)을 읽는 곳
+
+
+def _norm_key(k):
+    """inbox.norm_key와 같음(암호 모듈을 끌어오지 않으려고 복사)."""
+    import re
+    k = re.sub(r'\s+', ' ', str(k or '').strip())
+    m = re.match(r'^([A-Z0-9.\-/]+) (US|UW|UN|UQ)( EQUITY)?$', k, re.I)
+    if m:
+        return m.group(1).upper().replace('/', '.')
+    m = re.match(r'^([0-9A-Z]{6}) (KS|KQ|KP)( EQUITY)?$', k, re.I)
+    if m:
+        return m.group(1)
+    if re.match(r'^KR7[0-9A-Z]{6}00\d$', k):
+        return k[3:9]
+    return k
+
+
+def home_rows(code, day):
+    """석스님 컴퓨터가 올린 그날 보유(snap/etf/home/*-YYYYMMDD.json) → site_grid 행. 없으면 []."""
+    if not LEDGER:
+        return []
+    d = day.replace('-', '')
+    for f in sorted(glob.glob(os.path.join(LEDGER, 'snap', 'etf', 'home', '*-%s.json' % d))):
+        try:
+            obj = json.load(open(f, encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        e = (obj.get('etfs') or {}).get(code) or {}
+        rows = (e.get('days') or {}).get(d) or []
+        if not rows:
+            continue
+        nm = {_norm_key(k): v for k, v in (e.get('names') or {}).items() if v}
+        out = []
+        for r in rows:
+            k, q, w = _norm_key(r[0]), r[1], r[2]
+            if q or w:
+                out.append(dict(TRD_DT=day, AGMT_STK_CNT=q or 0, STK_NM_KOR=nm.get(k) or k, ETF_WEIGHT=w, TICKER=k, SRC='site'))
+        if out:
+            return out
+    return []
 
 
 def holdings_day(now):
@@ -133,11 +181,16 @@ def collect(out, day):
     def site_grid(code, d):
         h, _ = source_of(code)
         if not h:
-            PROBE[code] = '홈페이지 원천 없음(%s)' % (brand.get(code) or '?')
-            return []
+            g = home_rows(code, d)
+            PROBE[code] = ('집 컴퓨터 그날 %d행' % len(g)) if g else '홈페이지 원천 없음(%s)' % (brand.get(code) or '?')
+            return g
         fetch.last = ''
         g = orig_grid(code, d)
         PROBE[code] = ('그날 %d행' % len(g)) if g else (fetch.last or '%s 자료 없음' % h)
+        if not g:   # 서버에서 실패해도 조용히 — 석스님 컴퓨터가 올린 그날 보유가 있으면 그것을 홈페이지 원천으로(12/3 O-etf-5)
+            g = home_rows(code, d)
+            if g:
+                PROBE[code] = '집 컴퓨터 그날 %d행(서버: %s)' % (len(g), fetch.last or '자료 없음')
         return g
     C.site_grid = site_grid
     argv = sys.argv
@@ -199,6 +252,8 @@ def update_state(state, snap, today):
             e['prev'] = cur
         elif cur and s['date'] and cur.get('date') and s['date'] < cur['date']:
             continue   # 더 옛날 자료가 들어오면 무시
+        elif cur and s['date'] == cur.get('date') and cur.get('src') == 'site' and s.get('src') != 'site':
+            continue   # 같은 날을 홈페이지 원천으로 이미 받았으면 WiseReport로 덮지 않는다(다시 돌 때 홈페이지가 실패해도 — 12/3 O-etf-5)
         e['cur'] = s
         state[code] = e
     return state, dropped
@@ -318,7 +373,10 @@ def main():
     ap.add_argument('--csv', default='')
     ap.add_argument('--recompute', action='store_true', help='수집 없이 state로 그 발행일 파일만 다시 계산(규칙을 고친 뒤)')
     ap.add_argument('--edition', default='', help='발행일 강제(시험용)')
+    ap.add_argument('--prev-date', default='', help='홈페이지 D 보유로 WiseReport였던 prev를 바꿈(원천 바뀐 첫날 비교 풀기, 12/3 O-etf-5)')
     a = ap.parse_args()
+    global LEDGER
+    LEDGER = os.path.abspath(a.ledger)
     now = dt.datetime.now(KST)
     ed = a.edition or edition_day(now)
     od = os.path.join(a.ledger, 'snap', 'etf', 'us_changes'); os.makedirs(od, exist_ok=True)
@@ -346,11 +404,28 @@ def main():
         folder = a.csv
         if not folder:
             folder = tempfile.mkdtemp(prefix='us_changes_')
-            collect(folder, a.date or holdings_day(now))
+            collect(folder, a.prev_date or a.date or holdings_day(now))
         snap = snapshot(folder)
         if not snap:
             print('수집 결과에 주식형 ETF의 미국 주식 보유가 없음 — 아무것도 쓰지 않음'); sys.exit(1)
-        state, dropped = update_state(state, snap, a.date or holdings_day(now))
+        if a.prev_date:
+            old = json.load(open(of, encoding='utf-8')) if os.path.exists(of) else {}
+            keep = dict(old.get('site_probe') or {})
+            for k, v in PROBE.items():
+                keep[k] = keep.get(k, '') + (' / 앞날 %s: %s' % (a.prev_date, v))
+            PROBE.clear(); PROBE.update(keep)
+            dropped = old.get('dropped') or []
+            fixed = []
+            for code, sn in snap.items():
+                e = state.get(code) or {}
+                pv, cu = e.get('prev') or {}, e.get('cur') or {}
+                if (sn.get('date') == a.prev_date and sn.get('src') == 'site' and pv.get('date') == a.prev_date
+                        and pv.get('src') != 'site' and cu.get('src') == 'site'):
+                    e['prev'] = sn
+                    fixed.append(code)
+            print('앞날 보유를 홈페이지 값으로 바꾼 ETF:', len(fixed), ' '.join(sorted(fixed)))
+        else:
+            state, dropped = update_state(state, snap, a.date or holdings_day(now))
     r = compare(state, ed)
     json.dump(state, open(sf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     same = sum(1 for x in r['dates'] if not x['late'])

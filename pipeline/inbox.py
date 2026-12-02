@@ -11,6 +11,10 @@
   python pipeline/inbox.py seal <원본.json> <이름>
   python pipeline/inbox.py open
 원본 형식: {"house": "KoAct", "etfs": {"<코드>": {"days": {"YYYYMMDD": [[키, CU당수량, 비중%, 평가금액]]}, "names": {키: 이름}}}}
+  + 선택 "replace": ["YYYYMMDD", …] — 그 날짜는 이미 있어도 덮어씀(원천을 WiseReport → 운용사 홈페이지로 바꾼 날, 12/3 O-etf-5).
+※ 2026-11-28 폐간으로 '우편함 열기' 액션은 꺼져 있다(켜지 않음). Active ETF 판(서버 us_changes.py)은 이 우편함을 읽지 않는다 —
+  서버가 못 닿는 집(RISE)의 그날 보유는 봉인하지 않은 같은 원본 형식으로 비공개 원장 seoks-ledger snap/etf/home/<집>-<YYYYMMDD>.json 에
+  올린다(us_changes.py 머리 '집 컴퓨터 원천', CLAUDE.md 폐간 블록 O-etf-5).
 """
 import base64
 import glob
@@ -104,8 +108,9 @@ def open_box():
             for k, n in (e.get('names') or {}).items():
                 if n:
                     h['names'][norm_key(k)] = n
+            rep = set(obj.get('replace') or [])   # 원천을 바꾼 날(예: WiseReport → 운용사 홈페이지)은 덮어쓴다(12/3 RISE, 전략실)
             for day, rows in (e.get('days') or {}).items():
-                if day in h['days']:
+                if day in h['days'] and day not in rep:
                     continue
                 h['days'][day] = [[norm_key(k), q, w, v] for k, q, w, v in rows]
                 n_day += 1
