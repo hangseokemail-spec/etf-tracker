@@ -1,4 +1,4 @@
 [
- {"id": "db_fund", "url": "https://db-asset.com/front/kr/fund/42100"},
- {"id": "plus_api_006398", "url": "https://www.plusetf.co.kr/api/v1/product/pdf/list?n=006398&d=20261202&page=0&pageSize=1000"}
+ {"id": "db_pdf_dl", "url": "https://db-asset.com/fund/download/13536"},
+ {"id": "db_fund2", "url": "https://db-asset.com/front/kr/fund/42200"}
 ]
