@@ -15,6 +15,7 @@
   --if-late 그 발행일 파일이 이미 있고 하루 늦은 ETF가 없으면 건너뜀(예비 회차 21:40·03:30)
   --date   운용사 홈페이지 보유 날짜(없으면 KST 16시 뒤면 오늘, 아니면 직전 평일)
   --csv    이미 받은 수집 결과 폴더(시험용 — 수집을 건너뜀)
+  --only A.B  (12/3 O-etf-5) 이 ETF 코드만 받는다(점·쉼표로 구분) — 손 실행을 짧게(예 RISE 집 컴퓨터 파일이 늦게 왔을 때 --date 그날 --only 0176E0.495940)
   --prev-date D  (12/3 O-etf-5) 원천이 WiseReport→홈페이지로 바뀐 첫날 '비교 못 함'을 풀 때: 홈페이지에서 D(앞 거래일) 보유를
            받아, state의 prev가 D이면서 WiseReport이고 cur가 홈페이지인 ETF만 prev를 홈페이지 D 값으로 바꾼 뒤 그 발행일 파일을 다시 쓴다.
            날짜 지정이 안 되는 원천(에셋플러스·마이티 — 가장 최근 하나만)은 저절로 건너뛴다.
@@ -376,10 +377,14 @@ def main():
     ap.add_argument('--csv', default='')
     ap.add_argument('--recompute', action='store_true', help='수집 없이 state로 그 발행일 파일만 다시 계산(규칙을 고친 뒤)')
     ap.add_argument('--edition', default='', help='발행일 강제(시험용)')
+    ap.add_argument('--only', default='', help='이 ETF 코드만 받음(쉼표나 점으로 구분 — 깨우기 파일 인자용, 12/3 O-etf-5)')
     ap.add_argument('--prev-date', default='', help='홈페이지 D 보유로 WiseReport였던 prev를 바꿈(원천 바뀐 첫날 비교 풀기, 12/3 O-etf-5)')
     a = ap.parse_args()
     global LEDGER
     LEDGER = os.path.abspath(a.ledger)
+    if a.only:
+        import re as _re
+        ONLY.update(x for x in _re.split(r'[,.\s]+', a.only) if x)
     now = dt.datetime.now(KST)
     ed = a.edition or edition_day(now)
     od = os.path.join(a.ledger, 'snap', 'etf', 'us_changes'); os.makedirs(od, exist_ok=True)
@@ -406,9 +411,13 @@ def main():
     else:
         folder = a.csv
         if a.prev_date:
+            want = set(ONLY)
+            ONLY.clear()
             ONLY.update(c for c, e in state.items()
                         if ((e or {}).get('prev') or {}).get('date') == a.prev_date
                         and ((e or {}).get('prev') or {}).get('src') != 'site' and ((e or {}).get('cur') or {}).get('src') == 'site')
+            if want:
+                ONLY.intersection_update(want)
             print('앞날로 고칠 후보:', len(ONLY), ' '.join(sorted(ONLY)))
             if not ONLY:
                 print('고칠 ETF 없음 — 끝'); return
