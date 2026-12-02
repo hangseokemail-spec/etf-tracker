@@ -1,7 +1,8 @@
 [
  {"id": "plus_main", "url": "https://www.plusetf.co.kr/"},
- {"id": "plus_search", "url": "https://www.plusetf.co.kr/product/list"},
+ {"id": "plus_detail", "url": "https://www.plusetf.co.kr/product/detail?n=006397"},
  {"id": "db_main", "url": "https://www.dbam.co.kr/"},
+ {"id": "db_asset", "url": "https://www.db-asset.co.kr/"},
  {"id": "mighty_com", "url": "https://www.mightyetf.com/"},
  {"id": "mighty_kr", "url": "https://www.mightyetf.co.kr/"},
  {"id": "rise_main", "url": "https://www.riseetf.co.kr/"},
