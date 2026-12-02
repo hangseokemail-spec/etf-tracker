@@ -1,0 +1,11 @@
+[
+ {"id": "plus_main", "url": "https://www.plusetf.co.kr/"},
+ {"id": "plus_search", "url": "https://www.plusetf.co.kr/product/list"},
+ {"id": "db_main", "url": "https://www.dbam.co.kr/"},
+ {"id": "mighty_com", "url": "https://www.mightyetf.com/"},
+ {"id": "mighty_kr", "url": "https://www.mightyetf.co.kr/"},
+ {"id": "rise_main", "url": "https://www.riseetf.co.kr/"},
+ {"id": "rise_api", "url": "https://kbam.co.kr/api/products/etfs/44K3/holdings?base_dt=20261202", "timeout": 60},
+ {"id": "rise_www", "url": "https://www.kbam.co.kr/"},
+ {"id": "kiwoom_main", "url": "https://www.kiwoometf.com/"}
+]
