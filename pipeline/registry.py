@@ -39,8 +39,19 @@ RISE = {'0176E0': '44K3', '495940': '44H6', '459750': '44E7'}
 # 키움 KIWOOM: kiwoometf.com KO02010200MAjax4
 KIWOOM = ['459790', '0084E0', '0015F0', '0084D0', '0015E0']
 
+# 신한 SOL: soletf.com /api/fund/pdfList?fund_cd=&work_dt= (펀드코드는 sources.SOL_FUND, 모르면 검색 API) — 12/2 O-etf-4
+SOL = ['0118S0', '494210']
+
+# NH-Amundi HANARO: hanaroetf.com /fund/<uid> 페이지 maxBaseDate + /api/v1/fund/<uid>/get-fund-holdings-list?baseDate=
+HANARO = {'461340': '63DB8E39AFF3482D', '0219Z0': '3DF9E0B3B0C74485'}
+
+# 에셋플러스: assetplus.co.kr /data/etf/ETF_PDF_<이름>.txt (그날 하나만, F12506 기준일)
+ASSETPLUS = {'407830': 'global', '433220': 'Black_global', '462340': 'Senior_global', '477490': 'GLOBALFOCUS10',
+             '451150': 'Young_global'}
+
 # 집별 예의 있는 간격(초) — 한 집 사이트에 1초 넘게 쉬며 한 건씩
-GAP = {'TIME': 1.0, 'ACE': 1.0, 'KODEX': 2.5, 'KoAct': 2.5, 'TIGER': 1.2, 'RISE': 1.0, 'KIWOOM': 1.2}
+GAP = {'TIME': 1.0, 'ACE': 1.0, 'KODEX': 2.5, 'KoAct': 2.5, 'TIGER': 1.2, 'RISE': 1.0, 'KIWOOM': 1.2,
+       'SOL': 1.2, 'HANARO': 1.2, '에셋플러스': 1.2}
 
 
 def isin(code):
@@ -73,16 +84,22 @@ def source_of(code):
         return 'RISE', RISE[code]
     if code in KIWOOM:
         return 'KIWOOM', code
+    if code in SOL:
+        return 'SOL', code
+    if code in HANARO:
+        return 'HANARO', HANARO[code]
+    if code in ASSETPLUS:
+        return '에셋플러스', ASSETPLUS[code]
     return None, None
 
 
 def codes_of(house):
-    table = {'TIME': TIME, 'ACE': ACE, 'KODEX': KODEX, 'KoAct': KOACT, 'RISE': RISE}
+    table = {'TIME': TIME, 'ACE': ACE, 'KODEX': KODEX, 'KoAct': KOACT, 'RISE': RISE, 'HANARO': HANARO, '에셋플러스': ASSETPLUS}
     if house in table:
         return list(table[house])
-    return {'TIGER': TIGER, 'KIWOOM': KIWOOM}.get(house, [])
+    return {'TIGER': TIGER, 'KIWOOM': KIWOOM, 'SOL': SOL}.get(house, [])
 
 
-HOUSES = ['TIME', 'ACE', 'KODEX', 'KoAct', 'TIGER', 'RISE', 'KIWOOM']
+HOUSES = ['TIME', 'ACE', 'KODEX', 'KoAct', 'TIGER', 'RISE', 'KIWOOM', 'SOL', 'HANARO', '에셋플러스']
 
 assert isin('426030') == 'KR7426030003' and isin('0015B0') == 'KR70015B0004'

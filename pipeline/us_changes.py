@@ -4,7 +4,7 @@
   1) collect_active_etf.py 그대로 수집(네이버 목록·WiseReport·운용사 PDF, 한투 '공개' 종목 마스터)
      — 12/2 O-etf-3: 서버(서울)는 모든 집(TIME·ACE·KODEX·KoAct·TIGER·RISE·KIWOOM)의 그날 PDF를 받는다. 대응표에 없는
        TIGER(ISIN)·KIWOOM(코드)·KoAct(삼성액티브 목록의 fId)도 이름 머리로 찾아 받는다. 홈페이지 원천이 없는 집
-       (SOL·PLUS·HANARO·에셋플러스·마이티)과 실패한 ETF만 WiseReport(하루 늦음 → late). 집마다 결과는 site_probe에.
+       (PLUS·마이티 — 12/2 O-etf-4로 SOL·HANARO·에셋플러스는 홈페이지 원천을 더함)과 실패한 ETF만 WiseReport(하루 늦음 → late). 집마다 결과는 site_probe에.
   2) 전략 '주식' ETF의 미국 주식(STOCK) 보유만 ETF마다 '바로 앞 한국 거래일'(허브 core/calendar.json) 보유와 비교 —
      앞 거래일 보유가 빠졌거나, 원천이 바뀌었거나(홈페이지↔WiseReport), 새 보유 없이 같은 보유일이 이미 앞 호에 실렸으면
      비교하지 않는다(nocmp, 까닭 why). 사흘 넘게 수집에 안 들어온 ETF는 state에서 뺀다(dropped).
@@ -107,6 +107,8 @@ def collect(out, day):
             return 'TIGER', REG.isin(code)          # 미래에셋은 ISIN만 있으면 된다
         if b == 'KIWOOM':
             return 'KIWOOM', code
+        if b == 'SOL':
+            return 'SOL', code                      # 신한은 상장코드로 펀드코드를 검색(sources.sol_fund) — 12/2 O-etf-4
         if b == 'KoAct':
             if not kcat and '_koact_catalog' not in PROBE:
                 kcat.update(koact_catalog() or {'_': None})

@@ -201,8 +201,74 @@ def kiwoom_pdf(code, d):
     return echo, out
 
 
+# ── 신한 SOL ───────────────────────────────────────────────────
+SOL_FUND = {'0118S0': '211099', '494210': '211064'}   # 상장코드 → 신한 펀드코드(없으면 검색 API로 채움)
+
+
+def sol_fund(code):
+    if code not in SOL_FUND:
+        j = json.loads(http('https://www.soletf.com/api/etf/pds/search?keyword=' + urllib.parse.quote('액티브')))
+        for x in j.get('items') or []:
+            if x.get('ETF_CD6') and x.get('FUND_CD'):
+                SOL_FUND[x['ETF_CD6']] = x['FUND_CD']
+    return SOL_FUND.get(code)
+
+
+def sol_pdf(code, d):
+    """code: 상장코드(0118S0). 응답 WORK_DT가 그날이 아니면 그날 자료 없음."""
+    fund = sol_fund(code)
+    if not fund:
+        return None, []
+    j = json.loads(http('https://www.soletf.com/api/fund/pdfList?fund_cd=%s&work_dt=%s' % (fund, d)))
+    out, echo = [], None
+    for x in j or []:
+        echo = x.get('WORK_DT') or echo
+        c = x.get('STOCK_CODE') or ''
+        if c == 'CASH00000001':
+            continue
+        out.append(row(c, x.get('SEC_NM'), c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', fnum(x.get('QTY')), fnum(x.get('PRICE')), fnum(x.get('WT_DISP'))))
+    return echo, out
+
+
+# ── NH-Amundi HANARO ──────────────────────────────────────────
+def hanaro_pdf(uid, d):
+    """uid: 하나로 펀드 페이지 번호(/fund/<uid>). 보유 목록은 날짜가 없으면 가장 최근 날을 주므로 페이지의 maxBaseDate로 날짜를 확인한다."""
+    page = http('https://www.hanaroetf.com/fund/%s' % uid).decode('utf-8', 'replace')
+    m = re.search(r'data-target="maxBaseDate"\s+value="(\d{4})\.(\d{2})\.(\d{2})"', page)
+    echo = ''.join(m.groups()) if m else None
+    if not echo or echo < d:
+        return echo, []                       # 그날 자료가 아직 없음
+    html = http('https://www.hanaroetf.com/api/v1/fund/%s/get-fund-holdings-list?baseDate=%s.%s.%s' % (uid, d[:4], d[4:6], d[6:])).decode('utf-8', 'replace')
+    out = []
+    for r in cells(html):
+        if len(r) < 6 or not r[1] or r[1] == 'CASH00000001':
+            continue
+        c = r[1]
+        out.append(row(c, r[2], c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', fnum(r[3]), fnum(r[4]), fnum(r[5])))
+    return d, out
+
+
+# ── 에셋플러스 ─────────────────────────────────────────────────
+def assetplus_pdf(name, d):
+    """name: /data/etf/ETF_PDF_<name>.txt (그날 하나만 줌 — F12506이 기준일). 미국 주식은 RIC(SHOP.O)에서 티커."""
+    j = json.loads(http('https://www.assetplus.co.kr/data/etf/ETF_PDF_%s.txt' % name).decode('utf-8', 'replace'))
+    out, echo = [], None
+    for x in j.get('results') or []:
+        echo = x.get('F12506') or echo
+        isin_ = x.get('F16316') or ''
+        if isin_ == 'CASH00000001':
+            continue
+        ric = x.get('F16006') or ''
+        mm = re.match(r'^([A-Z][A-Z0-9.\-]*?)\.(O|OQ|N|A|P|K)$', ric)
+        k = mm.group(1) if mm else isin_
+        w = fnum(x.get('F34743'))
+        out.append(row(k, x.get('ENG_NAME') or x.get('F16004'), isin_ if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', isin_) else '', fnum(x.get('F16499')), fnum(x.get('F16588')), (w / 100.0) if w is not None else None))
+    return echo, out
+
+
 FETCH = {'TIME': time_pdf, 'ACE': ace_pdf, 'KODEX': kodex_pdf, 'KoAct': koact_pdf,
-         'TIGER': tiger_pdf, 'RISE': rise_pdf, 'KIWOOM': kiwoom_pdf}
+         'TIGER': tiger_pdf, 'RISE': rise_pdf, 'KIWOOM': kiwoom_pdf,
+         'SOL': sol_pdf, 'HANARO': hanaro_pdf, '에셋플러스': assetplus_pdf}
 
 
 def fetch(house, param, d, retries=4):
