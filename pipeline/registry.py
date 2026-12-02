@@ -52,9 +52,12 @@ ASSETPLUS = {'407830': 'global', '433220': 'Black_global', '462340': 'Senior_glo
 # 한화 PLUS: plusetf.co.kr /api/v1/product/pdf/list?n=<상품 번호>&d= (wkdate로 날짜 확인)
 PLUS = {'0153X0': '006397', '0166T0': '006398', '0270V0': '006411'}
 
+# DB 마이티: db-asset.com /front/kr/fund/<번호> 페이지의 'PDF' 내려받기(xlsx)
+MIGHTY = {'0236J0': '42100'}
+
 # 집별 예의 있는 간격(초) — 한 집 사이트에 1초 넘게 쉬며 한 건씩
 GAP = {'TIME': 1.0, 'ACE': 1.0, 'KODEX': 2.5, 'KoAct': 2.5, 'TIGER': 1.2, 'RISE': 1.0, 'KIWOOM': 1.2,
-       'SOL': 1.2, 'HANARO': 1.2, '에셋플러스': 1.2, 'PLUS': 1.2}
+       'SOL': 1.2, 'HANARO': 1.2, '에셋플러스': 1.2, 'PLUS': 1.2, '마이티': 1.2}
 
 
 def isin(code):
@@ -95,16 +98,18 @@ def source_of(code):
         return '에셋플러스', ASSETPLUS[code]
     if code in PLUS:
         return 'PLUS', PLUS[code]
+    if code in MIGHTY:
+        return '마이티', MIGHTY[code]
     return None, None
 
 
 def codes_of(house):
-    table = {'TIME': TIME, 'ACE': ACE, 'KODEX': KODEX, 'KoAct': KOACT, 'RISE': RISE, 'HANARO': HANARO, '에셋플러스': ASSETPLUS, 'PLUS': PLUS}
+    table = {'TIME': TIME, 'ACE': ACE, 'KODEX': KODEX, 'KoAct': KOACT, 'RISE': RISE, 'HANARO': HANARO, '에셋플러스': ASSETPLUS, 'PLUS': PLUS, '마이티': MIGHTY}
     if house in table:
         return list(table[house])
     return {'TIGER': TIGER, 'KIWOOM': KIWOOM, 'SOL': SOL}.get(house, [])
 
 
-HOUSES = ['TIME', 'ACE', 'KODEX', 'KoAct', 'TIGER', 'RISE', 'KIWOOM', 'SOL', 'HANARO', '에셋플러스', 'PLUS']
+HOUSES = ['TIME', 'ACE', 'KODEX', 'KoAct', 'TIGER', 'RISE', 'KIWOOM', 'SOL', 'HANARO', '에셋플러스', 'PLUS', '마이티']
 
 assert isin('426030') == 'KR7426030003' and isin('0015B0') == 'KR70015B0004'

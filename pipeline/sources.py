@@ -280,9 +280,80 @@ def plus_pdf(n, d):
     return echo, out
 
 
+# ── DB 마이티 ──────────────────────────────────────────────────
+def _xlsx_rows(b):
+    """표준 라이브러리로 xlsx 첫 시트를 [[값…]…]로(서버 venv에 openpyxl이 없음). 날짜는 엑셀 일련번호 그대로."""
+    import zipfile
+    import xml.etree.ElementTree as ET
+    ns = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    z = zipfile.ZipFile(io.BytesIO(b))
+    ss = []
+    if 'xl/sharedStrings.xml' in z.namelist():
+        for si in ET.fromstring(z.read('xl/sharedStrings.xml')).findall('m:si', ns):
+            ss.append(''.join(t.text or '' for t in si.iter('{%s}t' % ns['m'])))
+    sheet = sorted(n for n in z.namelist() if n.startswith('xl/worksheets/sheet'))[0]
+    rows = []
+    for r in ET.fromstring(z.read(sheet)).iter('{%s}row' % ns['m']):
+        vals = {}
+        for c in r.findall('m:c', ns):
+            ref = re.match(r'([A-Z]+)', c.get('r', 'A')).group(1)
+            col = 0
+            for ch in ref:
+                col = col * 26 + ord(ch) - 64
+            v = c.find('m:v', ns)
+            t = c.get('t')
+            if t == 's' and v is not None:
+                val = ss[int(v.text)]
+            elif t == 'inlineStr':
+                val = ''.join(x.text or '' for x in c.iter('{%s}t' % ns['m']))
+            else:
+                val = v.text if v is not None else None
+            vals[col - 1] = val
+        rows.append([vals.get(i) for i in range(max(vals) + 1)] if vals else [])
+    return rows
+
+
+def mighty_pdf(fund, d):
+    """fund: DB자산운용 펀드 페이지 번호(db-asset.com/front/kr/fund/42100). 페이지의 'PDF' 내려받기(xlsx, 날마다 번호가 바뀜)를 받는다.
+    비중 칸이 없어 평가금액 합(설정현금액 줄 빼고)으로 나눠 비중을 만든다."""
+    import datetime as _dt
+    page = http('https://db-asset.com/front/kr/fund/%s' % fund).decode('utf-8', 'replace')
+    m = re.search(r'href="(/fund/download/\d+)">\s*PDF\s*<', page)
+    if not m:
+        return None, []
+    b = http('https://db-asset.com' + m.group(1))
+    if b[:2] != b'PK':
+        return None, []
+    rows = _xlsx_rows(b)
+    head = next((i for i, r in enumerate(rows) if r and '종목코드' in [str(x) for x in r] and '수량' in [str(x) for x in r]), None)
+    if head is None:
+        return None, []
+    H = {str(v): j for j, v in enumerate(rows[head]) if v}
+    echo, raw = None, []
+    for r in rows[head + 1:]:
+        g = lambda k: r[H[k]] if H.get(k) is not None and H[k] < len(r) else None
+        c, nm = g('종목코드'), g('종목')
+        if not c and not nm:
+            continue
+        dd = g('공시일자')
+        if dd and echo is None:
+            try:
+                echo = (_dt.date(1899, 12, 30) + _dt.timedelta(days=int(float(dd)))).strftime('%Y%m%d')
+            except ValueError:
+                echo = re.sub(r'\D', '', str(dd))[:8] or None
+        raw.append((c or '', nm, fnum(g('수량')), fnum(g('평가금액(원)'))))
+    tot = sum(v or 0 for c, _n, _q, v in raw if c != 'CASH00000001') or None   # 설정현금액(CASH00000001)은 바구니 전체 값이라 빼고 더함
+    out = []
+    for c, nm, q, v in raw:
+        if c == 'CASH00000001':
+            continue
+        out.append(row(c, nm, c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', q, v, round(v / tot * 100, 4) if (v and tot) else None))
+    return echo, out
+
+
 FETCH = {'TIME': time_pdf, 'ACE': ace_pdf, 'KODEX': kodex_pdf, 'KoAct': koact_pdf,
          'TIGER': tiger_pdf, 'RISE': rise_pdf, 'KIWOOM': kiwoom_pdf,
-         'SOL': sol_pdf, 'HANARO': hanaro_pdf, '에셋플러스': assetplus_pdf, 'PLUS': plus_pdf}
+         'SOL': sol_pdf, 'HANARO': hanaro_pdf, '에셋플러스': assetplus_pdf, 'PLUS': plus_pdf, '마이티': mighty_pdf}
 
 
 def fetch(house, param, d, retries=4):
