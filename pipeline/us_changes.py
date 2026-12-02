@@ -444,6 +444,9 @@ def main():
                     fixed.append(code)
             print('앞날 보유를 홈페이지 값으로 바꾼 ETF:', len(fixed), ' '.join(sorted(fixed)))
         else:
+            if ONLY:   # --only: 받은 ETF만 바뀌므로 나머지 집 결과(site_probe)는 앞 판 것을 그대로 둔다
+                old = json.load(open(of, encoding='utf-8')) if os.path.exists(of) else {}
+                keep = dict(old.get('site_probe') or {}); keep.update(PROBE); PROBE.clear(); PROBE.update(keep)
             state, dropped = update_state(state, snap, a.date or holdings_day(now))
     r = compare(state, ed)
     json.dump(state, open(sf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
