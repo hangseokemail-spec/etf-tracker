@@ -266,9 +266,23 @@ def assetplus_pdf(name, d):
     return echo, out
 
 
+# ── 한화 PLUS ──────────────────────────────────────────────────
+def plus_pdf(n, d):
+    """n: PLUS 상품 번호(/product/detail?n=006397). 날짜가 없으면 가장 최근 날을 주므로 wkdate로 확인한다(서버 시험 12/2 21:23)."""
+    j = json.loads(http('https://www.plusetf.co.kr/api/v1/product/pdf/list?n=%s&d=%s&page=0&pageSize=1000' % (n, d)))
+    out, echo = [], None
+    for x in j.get('content') or []:
+        echo = x.get('wkdate') or echo
+        c = x.get('jmCd') or x.get('krJmCd') or ''
+        if not c or c == 'CASH00000001':
+            continue
+        out.append(row(tkey(c), x.get('jmNm'), c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', fnum(x.get('amount')), None, fnum(x.get('ratio'))))
+    return echo, out
+
+
 FETCH = {'TIME': time_pdf, 'ACE': ace_pdf, 'KODEX': kodex_pdf, 'KoAct': koact_pdf,
          'TIGER': tiger_pdf, 'RISE': rise_pdf, 'KIWOOM': kiwoom_pdf,
-         'SOL': sol_pdf, 'HANARO': hanaro_pdf, '에셋플러스': assetplus_pdf}
+         'SOL': sol_pdf, 'HANARO': hanaro_pdf, '에셋플러스': assetplus_pdf, 'PLUS': plus_pdf}
 
 
 def fetch(house, param, d, retries=4):
