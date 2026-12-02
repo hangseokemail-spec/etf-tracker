@@ -35,6 +35,7 @@ MIN_W = 0.05      # 보유로 치는 비중(%) — 트래커와 같음
 WSTEP = 1.0       # 비중 변화 기준(%p) — 주문서
 QSTEP = 0.005     # 1CU당 수량 변화 ±0.5% — 트래커 매일 수집 기준과 같음
 LEDGER = ''       # main이 채움 — 집 컴퓨터 원천(snap/etf/home)을 읽는 곳
+ONLY = set()      # --prev-date 때 받을 ETF 코드만
 
 
 def _norm_key(k):
@@ -141,6 +142,8 @@ def collect(out, day):
         items = orig_list()
         for i in items:
             brand[i['itemcode']] = (i.get('itemname') or '').split(' ')[0]
+        if ONLY:   # --prev-date: 고칠 ETF만 받는다(전부 받으면 KODEX 429 대기 등으로 60분을 넘김 — 12/3 04:22 서버 시간 초과)
+            items = [i for i in items if i['itemcode'] in ONLY]
         return items
     C.etf_list = etf_list
     kcat = {}
@@ -402,6 +405,13 @@ def main():
         dropped = old.get('dropped') or []
     else:
         folder = a.csv
+        if a.prev_date:
+            ONLY.update(c for c, e in state.items()
+                        if ((e or {}).get('prev') or {}).get('date') == a.prev_date
+                        and ((e or {}).get('prev') or {}).get('src') != 'site' and ((e or {}).get('cur') or {}).get('src') == 'site')
+            print('앞날로 고칠 후보:', len(ONLY), ' '.join(sorted(ONLY)))
+            if not ONLY:
+                print('고칠 ETF 없음 — 끝'); return
         if not folder:
             folder = tempfile.mkdtemp(prefix='us_changes_')
             collect(folder, a.prev_date or a.date or holdings_day(now))
