@@ -37,6 +37,8 @@ WSTEP = 1.0       # 비중 변화 기준(%p) — 주문서
 QSTEP = 0.005     # 1CU당 수량 변화 ±0.5% — 트래커 매일 수집 기준과 같음
 LEDGER = ''       # main이 채움 — 집 컴퓨터 원천(snap/etf/home)을 읽는 곳
 ONLY = set()      # --prev-date 때 받을 ETF 코드만
+NEWCOMERS = []    # 최근 30일 신규 ETF(결과 json newcomers)
+ALL_ITEMS = []    # 네이버 목록 중 액티브 주식형 전체 — 신규 ETF 장부(newcomers.py, O-etf-신규편입 12/8)
 
 
 def _norm_key(k):
@@ -130,6 +132,20 @@ def koact_catalog():
     return out
 
 
+def ace_catalog():
+    """한국투자 ACE 전체 펀드 목록에서 ISIN → 펀드코드 (대응표에 없는 새 ACE용, O-etf-신규편입 12/8). 못 받으면 빈 dict."""
+    import sources as SRC
+    try:
+        j = json.loads(SRC.http('https://papi.aceetf.co.kr/api/funds?size=500', timeout=20))
+    except Exception as e:
+        PROBE['_ace_catalog'] = type(e).__name__
+        return {}
+    rows = j.get('data') if isinstance(j, dict) else j
+    if isinstance(rows, dict):
+        rows = rows.get('content') or rows.get('list') or []
+    return {str(r.get('stockCd') or '').strip(): r.get('fundCd') for r in (rows or []) if r.get('stockCd') and r.get('fundCd')}
+
+
 def collect(out, day):
     import collect_active_etf as C
     import registry as REG
@@ -143,11 +159,13 @@ def collect(out, day):
         items = orig_list()
         for i in items:
             brand[i['itemcode']] = (i.get('itemname') or '').split(' ')[0]
+        if not ONLY:
+            ALL_ITEMS[:] = [i for i in items if C.is_equity_active(i)]
         if ONLY:   # --prev-date: 고칠 ETF만 받는다(전부 받으면 KODEX 429 대기 등으로 60분을 넘김 — 12/3 04:22 서버 시간 초과)
             items = [i for i in items if i['itemcode'] in ONLY]
         return items
     C.etf_list = etf_list
-    kcat = {}
+    kcat, acat = {}, {}
     orig_src = REG.source_of
 
     def source_of(code):
@@ -166,8 +184,15 @@ def collect(out, day):
                 kcat.update(koact_catalog() or {'_': None})
             if kcat.get(code):
                 return 'KoAct', kcat[code]
+        if b == 'ACE':   # 새 ACE는 펀드 목록 API로 펀드코드를 찾는다(O-etf-신규편입 12/8)
+            if not acat and '_ace_catalog' not in PROBE:
+                acat.update(ace_catalog() or {'_': None})
+            f = acat.get(REG.isin(code))
+            if f:
+                return 'ACE', f
         return None, None
     REG.source_of = source_of
+    collect.source_of = source_of
     orig_fetch = SRC.fetch
 
     def fetch(house, param, d, retries=4):
@@ -448,6 +473,20 @@ def main():
                 old = json.load(open(of, encoding='utf-8')) if os.path.exists(of) else {}
                 keep = dict(old.get('site_probe') or {}); keep.update(PROBE); PROBE.clear(); PROBE.update(keep)
             state, dropped = update_state(state, snap, a.date or holdings_day(now))
+            if ALL_ITEMS and not ONLY:   # 신규 ETF 장부(O-etf-신규편입 12/8) — 실패해도 판은 그대로
+                try:
+                    import newcomers as NEWC
+                    NEWCOMERS[:] = NEWC.update(LEDGER, ALL_ITEMS, latest(folder, 'dim_etf'), snap, PROBE,
+                                               a.date or holdings_day(now), getattr(collect, 'source_of', None))
+                except Exception as e:
+                    print('신규 ETF 장부 실패(판은 그대로):', type(e).__name__, e)
+    if not NEWCOMERS:   # 예비 회차·다시 계산이면 장부에서 읽기만
+        try:
+            import newcomers as NEWC
+            bk = json.load(open(os.path.join(LEDGER, 'snap', 'etf', 'universe', 'seen.json'), encoding='utf-8'))
+            NEWCOMERS[:] = NEWC.recent(bk, a.date or holdings_day(now))
+        except (OSError, ValueError, ImportError):
+            pass
     r = compare(state, ed)
     json.dump(state, open(sf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     same = sum(1 for x in r['dates'] if not x['late'])
@@ -459,13 +498,15 @@ def main():
                up=r['up'], down=r['down'], consensus=r['consensus'], notable=notable(r),
                counts=counts, headline='그날(%s) 보유 %d개 · 하루 늦음 %d개 · 비교 못 함 %d개' % (r['top'], same, len(late), len(r['nocmp'])),
                late=[dict(code=x['code'], name=x['name'], date=x['date'], src=x['src'], why=probe.get(x['code'], '')) for x in late],
-               nocmp=r['nocmp'], dropped=dropped, etf_dates=r['dates'], site_probe=probe,
+               nocmp=r['nocmp'], dropped=dropped, etf_dates=r['dates'], site_probe=probe, newcomers=NEWCOMERS,
                made_at=now.strftime('%Y-%m-%d %H:%M KST'),
                note='국내 상장 주식형 액티브 ETF(미국 관련) 중 전략 주식만, 미국 주식만. 비교는 ETF마다 바로 앞 한국 거래일 보유 대비'
                     '(앞 거래일 보유가 빠진 ETF는 비교하지 않고 nocmp에). 보유는 운용사 홈페이지 그날 자료가 먼저, 홈페이지 원천이 없거나 실패한 ETF만 '
                     'WiseReport(하루 늦음 — late, 행마다 late 표시). 매수·매도 권유 아님.')
     json.dump(res, open(of, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(res['headline'])
+    if NEWCOMERS:
+        print('신규 ETF(30일):', ' · '.join('%s %s %s' % (x['code'], x['name'], x['status']) for x in NEWCOMERS))
     print('발행일', ed, '비교 ETF', r['etfs'], '기준일', r['asof'], '←', r['prev_asof'], '신규', len(r['new']),
           '편출', len(r['out']), '비중↑', len(r['up']), '비중↓', len(r['down']), '합의', len(r['consensus']))
 
