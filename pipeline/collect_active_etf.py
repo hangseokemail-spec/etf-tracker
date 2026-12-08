@@ -54,8 +54,35 @@ def site_grid(code, day):
         return []
     if not rows or (echo is not None and echo != d):
         return []
-    return [dict(TRD_DT=day, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], SRC='site')
+    return [dict(TRD_DT=day, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], ISIN=r.get('i') or '', SRC='site')
             for r in rows if (r['q'] or r['w'])]
+
+# O-etf-나라비중(12/8): 미국 상장(미국 종목 마스터에 맞은 것)이 아닌 보유를 나라별로 — 화면 원형 그래프의 회색 칸을 실제 나라로.
+# 미국 상장분은 화면이 본사 나라로 나누므로 여기서는 세지 않는다. 나라는 ISIN 앞 두 글자 → 없으면 블룸버그식 거래소 꼬리 → 그래도 없으면 '?'.
+_EXCH_CC = {'TT': 'TW', 'JP': 'JP', 'JT': 'JP', 'HK': 'HK', 'CH': 'CN', 'C1': 'CN', 'C2': 'CN', 'KS': 'KR', 'KQ': 'KR',
+            'NA': 'NL', 'GY': 'DE', 'GR': 'DE', 'LN': 'GB', 'FP': 'FR', 'SW': 'CH', 'SE': 'CH', 'SS': 'SE', 'CN': 'CA', 'CT': 'CA',
+            'AU': 'AU', 'IM': 'IT', 'SM': 'ES', 'DC': 'DK', 'FH': 'FI', 'NO': 'NO', 'IT': 'IL', 'SP': 'SG', 'IN': 'IN', 'IB': 'IN', 'ID': 'IE', 'BB': 'BE'}
+
+def ctry_of(r, x):
+    kd = r['instrument']
+    if kd in ('STOCK', 'ETF'):
+        return None
+    if kd in ('KR_STOCK', 'KR_ETF', 'KR_FUND', 'KR_OTHER'):
+        return 'KR'
+    if kd == 'CASH':
+        return 'CASH'
+    if kd in ('FUTURE', 'OPTION', 'BOND', 'ETN'):
+        return 'ETC'
+    for isin in (x.get('ISIN'), x.get('TICKER')):   # ACE처럼 티커 없는 종목은 키가 곧 ISIN(CNE100001VW3)
+        isin = str(isin or '').strip().upper()
+        if re.match(r'^[A-Z]{2}[A-Z0-9]{9}[0-9]$', isin):
+            return isin[:2]
+    m = re.search(r'\s([A-Z][A-Z0-9])(?:\s+EQUITY)?$', str(x.get('TICKER') or '').strip().upper())
+    if m and m.group(1) in _EXCH_CC:
+        return _EXCH_CC[m.group(1)]
+    if re.match(r'^[0-9A-Z]{6}$', str(x.get('TICKER') or '')) and re.match(r'^\d', str(x.get('TICKER'))):
+        return 'KR'
+    return '?'
 
 def holdings(code):
     t = get('https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=%s' % code)
@@ -258,6 +285,12 @@ def main():
         if g and g[0].get('SRC') == 'site':   # 운용사 PDF는 비중을 직접 준다 → 그 값을 쓴다(계산값보다 정확)
             for r, x in zip(rows, g):
                 if x.get('ETF_WEIGHT') is not None: r['weight_pct'] = x['ETF_WEIGHT']
+        ctry = {}
+        if e['region'] == '해외' and g and g[0].get('SRC') == 'site':   # 원천(홈페이지 PDF) 전체 보유가 있을 때만 — WiseReport는 미국 밖 종목 이름만 줘서 나라를 못 앎
+            for r, x in zip(rows, g):
+                c = ctry_of(r, x)
+                if c and r['weight_pct']:
+                    ctry[c] = round(ctry.get(c, 0) + float(r['weight_pct']), 3)
         d = e['d']; n = e['name']
         etf_share = sum(r['weight_pct'] or 0 for r in rows if r['instrument'] in ('ETF', 'KR_ETF'))
         strat = '커버드콜·옵션' if any(k in n for k in ['커버드콜', '버퍼', '목표헤지', '프리미엄']) else ('재간접(ETF 편입)' if etf_share > 50 else '주식')
@@ -271,7 +304,8 @@ def main():
                           us_stock_weight_pct=round(sum(r['weight_pct'] or 0 for r in rows if r['instrument'] in ('STOCK', 'KR_STOCK')), 1),
                           nav_per_share_krw=bycode[e['code']]['nav'], cu_size_est=cu, fx_usdkrw=fx,
                           source_date=rows[0]['source_date'] if rows else None,
-                          holdings_src=('site' if (g and g[0].get('SRC') == 'site') else 'wisereport')))
+                          holdings_src=('site' if (g and g[0].get('SRC') == 'site') else 'wisereport'),
+                          ctry_json=json.dumps(ctry, ensure_ascii=False, sort_keys=True) if ctry else ''))
         out_f += rows
     day = max((r['source_date'] for r in out_f if r['source_date']), default=time.strftime('%Y-%m-%d'))   # ETF마다 날짜가 다를 수 있음(홈페이지 그날 / WiseReport 하루 전)
     def w(fn, rs):

@@ -256,6 +256,11 @@ def snapshot(folder):
             continue
         s = snap.setdefault(r['etf_code'], dict(date=r.get('source_date') or e.get('source_date'), name=e['etf_name'],
                                                 house=e.get('house') or e.get('brand'), src=e.get('holdings_src'), h={}))
+        if 'country' not in s and e.get('ctry_json'):   # 미국 상장이 아닌 보유의 나라별 비중(O-etf-나라비중 12/8, collect_active_etf.ctry_of)
+            try:
+                s['country'] = json.loads(e['ctry_json'])
+            except ValueError:
+                pass
         nm = r.get('security_name_kr') or r.get('security_name_en') or r['raw_name']
         old = s['h'].get(r['ticker'])
         if old:   # 같은 티커가 두 줄(종류주 등)이면 더한다
