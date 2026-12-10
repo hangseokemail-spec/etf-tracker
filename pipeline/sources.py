@@ -270,16 +270,19 @@ def hanaro_pdf(uid, d):
     page = http('https://www.hanaroetf.com/fund/%s' % uid).decode('utf-8', 'replace')
     m = re.search(r'data-target="maxBaseDate"\s+value="(\d{4})\.(\d{2})\.(\d{2})"', page)
     echo = ''.join(m.groups()) if m else None
-    if not echo or echo < d:
-        return echo, []                       # 그날 자료가 아직 없음
-    html = http('https://www.hanaroetf.com/api/v1/fund/%s/get-fund-holdings-list?baseDate=%s.%s.%s' % (uid, d[:4], d[4:6], d[6:])).decode('utf-8', 'replace')
+    if not echo:
+        return None, []
+    # 12/10 O-etf-빈4곳: 20:10에 사이트 기준일이 아직 전날이면 예전엔 빈 목록 → WiseReport(하루 늦음)로 넘어가 원천이 날마다 바뀌었다.
+    # 이제 사이트의 가장 최근 기준일(echo) 보유를 그대로 받아 echo와 함께 돌려준다. 받을지(하루 앞까지만)는 collect_active_etf.site_grid가 정한다.
+    b = echo if echo < d else d
+    html = http('https://www.hanaroetf.com/api/v1/fund/%s/get-fund-holdings-list?baseDate=%s.%s.%s' % (uid, b[:4], b[4:6], b[6:])).decode('utf-8', 'replace')
     out = []
     for r in cells(html):
         if len(r) < 6 or not r[1] or r[1] == 'CASH00000001':
             continue
         c = r[1]
         out.append(row(c, r[2], c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', fnum(r[3]), fnum(r[4]), fnum(r[5])))
-    return d, out
+    return b, out
 
 
 # ── 에셋플러스 ─────────────────────────────────────────────────

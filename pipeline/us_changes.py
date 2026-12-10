@@ -151,6 +151,7 @@ def collect(out, day):
     import registry as REG
     import sources as SRC
     # 서버는 한국(서울)이라 해외 IP를 막던 TIGER·KoAct·RISE·KIWOOM도 닿는다 → 모든 집의 그날 보유(O-etf-3, 12/2)
+    C.KR_CLOSED = CLOSED   # 하루 앞 기준일 받기의 '바로 앞 거래일'(같은 집합 — main이 채움)
     C.SITE_HOUSES = [h for h in (os.environ.get('US_SITE_HOUSES') or ','.join(REG.HOUSES)).split(',') if h]
     brand = {}
     orig_list = C.etf_list
@@ -215,7 +216,10 @@ def collect(out, day):
             return g
         fetch.last = ''
         g = orig_grid(code, d)
-        PROBE[code] = ('그날 %d행' % len(g)) if g else (fetch.last or '%s 자료 없음' % h)
+        if g and g[0].get('TRD_DT') and g[0]['TRD_DT'] != d:
+            PROBE[code] = '하루 앞 기준일 %s %d행(홈페이지)' % (g[0]['TRD_DT'], len(g))
+        else:
+            PROBE[code] = ('그날 %d행' % len(g)) if g else (fetch.last or '%s 자료 없음' % h)
         if not g:   # 서버에서 실패해도 조용히 — 석스님 컴퓨터가 올린 그날 보유가 있으면 그것을 홈페이지 원천으로(12/3 O-etf-5)
             g = home_rows(code, d)
             if g:

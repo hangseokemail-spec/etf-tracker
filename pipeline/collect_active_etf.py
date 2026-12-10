@@ -52,10 +52,31 @@ def site_grid(code, day):
         echo, rows = SRC.fetch(house, param, d, retries=2)
     except RuntimeError:
         return []
-    if not rows or (echo is not None and echo != d):
+    if not rows:
         return []
-    return [dict(TRD_DT=day, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], ISIN=r.get('i') or '', SRC='site')
+    used = day
+    if echo is not None and echo != d:
+        # 하루 앞 기준일 받기(12/10 O-etf-빈4곳): SITE_LATE_OK 집은 사이트 기준일이 바로 앞 한국 거래일이면 그 보유를 그 날짜로 쓴다
+        # (WiseReport와 같은 하루 늦음이지만 원천이 홈페이지로 이어져 '원천 바뀜' 비교 빠짐이 없다). 그보다 옛날이거나 다른 집은 예전처럼 버림.
+        e = '%s-%s-%s' % (echo[:4], echo[4:6], echo[6:]) if re.match(r'^\d{8}$', echo or '') else ''
+        if house not in SITE_LATE_OK or not e or e != prev_kr_bday(day):
+            return []
+        used = e
+    return [dict(TRD_DT=used, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], ISIN=r.get('i') or '', SRC='site')
             for r in rows if (r['q'] or r['w'])]
+
+
+SITE_LATE_OK = set(h for h in (os.environ.get('SITE_LATE_OK') or 'HANARO').split(',') if h)
+KR_CLOSED = set()   # 한국 휴장일 — us_changes가 허브 core/calendar.json으로 채움(비면 주말만 건너뜀)
+
+
+def prev_kr_bday(day):
+    """day(YYYY-MM-DD) 바로 앞 한국 거래일."""
+    import datetime as _dt
+    x = _dt.date.fromisoformat(day) - _dt.timedelta(days=1)
+    while x.weekday() >= 5 or x.isoformat() in KR_CLOSED:
+        x -= _dt.timedelta(days=1)
+    return x.isoformat()
 
 # O-etf-나라비중(12/8): 미국 상장(미국 종목 마스터에 맞은 것)이 아닌 보유를 나라별로 — 화면 원형 그래프의 회색 칸을 실제 나라로.
 # 미국 상장분은 화면이 본사 나라로 나누므로 여기서는 세지 않는다. 나라는 ISIN 앞 두 글자 → 없으면 블룸버그식 거래소 꼬리 → 그래도 없으면 '?'.
