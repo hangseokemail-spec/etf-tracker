@@ -8,6 +8,7 @@
 """
 import io
 import json
+import os
 import re
 import time
 import urllib.error
@@ -177,8 +178,28 @@ def tiger_pdf(isin_, d):
 
 
 # ── KB RISE ────────────────────────────────────────────────────
+# 12/10 O-etf-빈4곳: 서버에서 kbam.co.kr가 시간 초과로 12/5부터 0176E0·495940이 날마다 WiseReport로 넘어감 →
+# 같은 KB 자료를 다른 호스트(riseetf.co.kr)에서도 한 번 시도한다. 순서·호스트는 RISE_HOSTS(쉼표)로 바꿀 수 있다.
+# 어느 호스트도 JSON 보유를 주지 않으면 마지막 오류를 그대로 올려 예전처럼(집 컴퓨터 파일 → WiseReport) 넘어간다.
+RISE_HOSTS = [h for h in (os.environ.get('RISE_HOSTS') or 'https://kbam.co.kr,https://www.riseetf.co.kr').split(',') if h]
+
+
 def rise_pdf(fund, d):
-    j = json.loads(http('https://kbam.co.kr/api/products/etfs/%s/holdings?base_dt=%s' % (fund, d)))
+    j, last = None, None
+    for host in RISE_HOSTS:
+        try:
+            raw = http('%s/api/products/etfs/%s/holdings?base_dt=%s' % (host.rstrip('/'), fund, d), timeout=20)
+            x = json.loads(raw)
+            if not isinstance(x, dict) or 'items' not in x:
+                raise ValueError('보유 형식 아님(%s)' % host.split('//')[-1])
+            j = x
+            break
+        except Throttled:
+            raise
+        except Exception as e:
+            last = e
+    if j is None:
+        raise last or RuntimeError('RISE 호스트 없음')
     out = []
     for x in j.get('items') or []:
         c = x.get('item_cd') or ''

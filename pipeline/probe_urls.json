@@ -1,4 +1,6 @@
 [
  {"id": "kiwoom_br", "browser": true, "url": "https://www.kiwoometf.com/", "post": {"url": "https://www.kiwoometf.com/service/etf/KO02010200MAjax4", "form": {"schGubun1": "459790", "startDate": "20261202"}}},
- {"id": "rise_br", "browser": true, "url": "https://www.riseetf.co.kr/", "timeout": 30}
+ {"id": "rise_br", "browser": true, "url": "https://www.riseetf.co.kr/", "timeout": 30},
+ {"id": "rise_api_44K3", "url": "https://www.riseetf.co.kr/api/products/etfs/44K3/holdings?base_dt=20261209", "timeout": 20},
+ {"id": "kbam_api_44K3", "url": "https://kbam.co.kr/api/products/etfs/44K3/holdings?base_dt=20261209", "timeout": 20}
 ]
