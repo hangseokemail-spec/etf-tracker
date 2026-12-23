@@ -55,6 +55,9 @@ PLUS = {'0153X0': '006397', '0166T0': '006398', '0270V0': '006411'}
 # DB 마이티: db-asset.com /front/kr/fund/<번호> 페이지의 'PDF' 내려받기(xlsx)
 MIGHTY = {'0236J0': '42100'}
 
+# 유리 SKY(0278L0 미국코어반도체액티브, 12/22 상장): yurieasset.co.kr /yurie/detail.asp?fund_nkind=1&FUND=60616
+# 12/24 서버에서 확인 — 기준가·자산 합계·투자설명서만 있고 날짜별 보유종목(PDF)은 없다(같은 회사 SKY200도 같음). 그래서 대응표에 안 넣고 WiseReport로 쌓는다.
+
 # 집별 예의 있는 간격(초) — 한 집 사이트에 1초 넘게 쉬며 한 건씩
 GAP = {'TIME': 1.0, 'ACE': 1.0, 'KODEX': 2.5, 'KoAct': 2.5, 'TIGER': 1.2, 'RISE': 1.0, 'KIWOOM': 1.2,
        'SOL': 1.2, 'HANARO': 1.2, '에셋플러스': 1.2, 'PLUS': 1.2, '마이티': 1.2}
