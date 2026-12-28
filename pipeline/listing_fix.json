@@ -1,0 +1,72 @@
+{
+ "note": "운용사 표에 이름만 있어 다른 상장(미국 주식예탁증서)이나 다른 종류 주식으로 잘못 맞던 줄. ETF 코드 → {잘못 맞은 티커: 맞는 티커, null = 미국 상장 아님}. 2026-12-28 ETFro 표와 수량·주당 평가액을 맞춰 만듦(가격으로 A·B주를 가름)",
+ "fix": {
+  "0060H0": {
+   "BRK/A": "BRK/B",
+   "TM": null,
+   "HSBC": null,
+   "NVS": null,
+   "TME": null,
+   "MUFG": null,
+   "SONY": null,
+   "BABA": null,
+   "BSAC": null,
+   "SMFG": null,
+   "NVO": null,
+   "UL": null,
+   "MFG": null,
+   "BTI": null,
+   "BBVA": null,
+   "SNY": null,
+   "TAK": null,
+   "BUD": null,
+   "ARGX": null,
+   "ING": null,
+   "NGG": null,
+   "RELX": null,
+   "BCS": null,
+   "COMP": null,
+   "LYG": null,
+   "HMC": null,
+   "VINP": null,
+   "DEO": null
+  },
+  "426020": {
+   "BRK/A": "BRK/B"
+  },
+  "0271B0": {
+   "TME": null,
+   "BABA": null,
+   "NTES": null,
+   "BIDU": null
+  },
+  "495940": {
+   "GOOG": "GOOGL"
+  },
+  "459790": {
+   "GOOG": "GOOGL"
+  },
+  "414270": {
+   "WRD": null,
+   "PONY": null,
+   "LI": null,
+   "XPEV": null,
+   "NIO": null
+  },
+  "494180": {
+   "SONY": null,
+   "TME": null,
+   "NTES": null,
+   "BABA": null,
+   "JD": null,
+   "BILI": null
+  },
+  "0166T0": {
+   "FOX": "FOXA",
+   "TME": null
+  },
+  "0132D0": {
+   "FMBM": null
+  }
+ }
+}

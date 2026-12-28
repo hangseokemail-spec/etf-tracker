@@ -36,4 +36,12 @@ web(no, no); assert U.next_rows('461340', '2026-12-28') == [] and 'ETFro 실패'
 M = C.Matcher([dict(ticker='APA', kor='APA', eng='APA CORP', stype='2', exch='NAS', price=20.0), dict(ticker='NVDA', kor='엔비디아', eng='NVIDIA CORP', stype='2', exch='NAS', price=1.0)], {})
 assert M.match('APA GROUP', 'AU000000APA1')[0] == 'NON_US' and M.match('NVIDIA CORP', 'US67066G1040')[1]['ticker'] == 'NVDA'
 assert M.match('APA GROUP', '1234 HK', 'etfro')[0] == 'NON_US'
-print('다음 길 시험 7/7 통과')
+# 이름만 있는 표에서 다른 상장·주식 종류로 잘못 맞은 줄
+assert U.true_listing('426020', 'BRK/A', 'BERKSHIRE HATHAWAY INC-CL B') == 'BRK/B' and U.true_listing('0271B0', 'BABA', 'ALIBABA GROUP HOLDING LTD') is None
+assert U.true_listing('0271B0', 'BABA', 'ALIBABA GROUP-SP ADR') == 'BABA' and U.true_listing('495940', 'GOOG', 'ALPHABET INC-CL C') == 'GOOG'
+assert U.true_listing('0271B0', 'TME', 'TENCENT MUSIC ENT - CLASS A') is None and U.true_listing('495940', 'GOOG', 'ALPHABET INC') == 'GOOGL'
+assert U.true_listing('461340', 'BABA', 'ALIBABA') == 'BABA'
+st = {'0166T0': dict(prev=dict(h={'FOX': [2.0, 1.0, 'x'], 'TME': [1.0, 1.0, 'y']}), cur=dict(h={'FOX': [3.0, 1.5, 'x'], 'FOXA': [1.0, .5, '폭스 A']}))}
+assert U.fix_state(st) == 3 and st['0166T0']['prev']['h'] == {'FOXA': [2.0, 1.0, '폭스 A']} and st['0166T0']['cur']['h'] == {'FOXA': [4.0, 2.0, '폭스 A']}
+assert U.fix_state(st) == 0
+print('다음 길 시험 8/8 통과')
