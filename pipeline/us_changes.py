@@ -28,7 +28,7 @@
 발행일: KST 12시 전에 돌면 오늘, 뒤면 다음 날(저녁에 돌아 다음 아침 호가 읽음).
 공개 저장소에는 결과를 두지 않는다(ETF·운용사·종목 이름은 비공개 원장에만).
 """
-import argparse, csv, glob, json, os, statistics, sys, tempfile, datetime as dt
+import argparse, csv, glob, json, os, re, statistics, sys, tempfile, datetime as dt
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -293,12 +293,53 @@ def fnum(x):
         return None
 
 
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'listing_fix.json'), encoding='utf-8') as _f:
+    LISTING_FIX = json.load(_f)['fix']
+DR = re.compile(r'\b(ADR|ADS|SPON\w*)\b', re.I)
+CLS = re.compile(r'\bCL(?:ASS)?[\s.-]*([A-C])\b', re.I)
+CLS_OF = {'BRK/A': 'A', 'GOOG': 'C', 'FOX': 'B'}
+
+
+def true_listing(code, ticker, raw=''):
+    """이름만 보고 잘못 맞은 상장·주식 종류를 바로잡는다. None = 미국 상장 아님.
+    원문이 예탁증서라고 적었거나 주식 종류가 맞은 티커와 같으면 그대로 믿는다."""
+    fix = LISTING_FIX.get(code) or {}
+    if ticker not in fix:
+        return ticker
+    c = CLS.search(raw or '')
+    said = bool(c and c.group(1).upper() == CLS_OF.get(ticker)) if fix[ticker] else bool(DR.search(raw or ''))
+    return ticker if said else fix[ticker]
+
+
+def fix_state(state):
+    """앞뒤 보유(prev·cur)를 함께 바로잡는다. 한쪽만 고치면 팔고 산 것처럼 보인다. 바꾼 줄 수를 돌려준다."""
+    n = 0
+    for code in LISTING_FIX:
+        for part in ('prev', 'cur'):
+            h = ((state.get(code) or {}).get(part) or {}).get('h') or {}
+            for t in [t for t in h if t in LISTING_FIX[code]]:
+                v, new = h.pop(t), LISTING_FIX[code][t]
+                n += 1
+                if not new:
+                    continue
+                o = h.get(new)
+                h[new] = [v[0] + (o[0] if o else 0), None if v[1] is None or (o and o[1] is None) else round(v[1] + (o[1] if o else 0), 3),
+                          o[2] if o else NAME_KR.get(new, new)]
+    return n
+
+
+NAME_KR = {'BRK/B': '버크셔 해서웨이 B', 'GOOGL': '알파벳 A', 'FOXA': '폭스 A'}
+
+
 def snapshot(folder):
     etfs = {r['etf_code']: r for r in latest(folder, 'dim_etf')}
     snap = {}
     for r in latest(folder, 'fact_pdf_daily'):
         e = etfs.get(r['etf_code'])
         if not e or e.get('strategy') != '주식' or r.get('instrument') != 'STOCK' or not r.get('ticker'):
+            continue
+        tk = true_listing(r['etf_code'], r['ticker'], r.get('raw_name'))
+        if not tk:
             continue
         q, w = fnum(r.get('cu_qty')) or 0.0, fnum(r.get('weight_pct'))
         if w is not None and w < MIN_W:
@@ -313,12 +354,14 @@ def snapshot(folder):
             except ValueError:
                 pass
         nm = r.get('security_name_kr') or r.get('security_name_en') or r['raw_name']
-        old = s['h'].get(r['ticker'])
+        if tk != r['ticker']:
+            nm = NAME_KR.get(tk, nm)
+        old = s['h'].get(tk)
         if old:   # 같은 티커가 두 줄(종류주 등)이면 더한다
             old[0] += q
             old[1] = None if (old[1] is None or w is None) else round(old[1] + w, 3)
         else:
-            s['h'][r['ticker']] = [q, None if w is None else round(w, 3), nm]
+            s['h'][tk] = [q, None if w is None else round(w, 3), nm]
     return snap
 
 
@@ -492,6 +535,7 @@ def main():
     except (OSError, ValueError):
         print('달력 없음 — 주말만 빼고 앞 거래일을 잡는다')
     state = json.load(open(sf, encoding='utf-8')) if os.path.exists(sf) else {}
+    fix_state(state)
     if a.recompute:
         old = json.load(open(of, encoding='utf-8')) if os.path.exists(of) else {}
         PROBE.update(old.get('site_probe') or {})
