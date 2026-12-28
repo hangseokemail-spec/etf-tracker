@@ -23,8 +23,8 @@
   비공개 원장 snap/etf/home/<집>-<YYYYMMDD>.json 으로 올린다(형식 = inbox.py 원본 형식
   {"house": "RISE", "etfs": {"<코드>": {"days": {"YYYYMMDD": [[키, CU당수량, 비중%, 평가금액]]}, "names": {키: 이름}}}}).
   서버는 그 집 홈페이지를 먼저 시도하고, 실패하거나 비면 조용히 이 파일을 홈페이지 원천(src=site)으로 쓴다(site_probe에 '집 컴퓨터 N행').
-다음 길(12/28 석스님 "방법을 찾아"): 홈페이지와 집 파일에 그날 표가 없으면 FunETF → 한국거래소 PDF 순서로 받는다(로그인 없음, 모든 ETF).
-  둘 다 답하면 수량을 견준다. 둘 다 없을 때만 WiseReport로 간다. 거래소는 해외 주식 비중을 주지 않아 종목 마스터 가격으로 계산한다.
+다음 길(12/28 석스님 "방법을 찾아"): 홈페이지와 집 파일에 그날 표가 없으면 FunETF → ETFro(KG제로인) 순서로 받는다(로그인 없음, 모든 ETF).
+  둘 다 답하면 수량을 견준다. 둘 다 없을 때만 WiseReport로 간다. ETFro 비중은 평가금액 ÷ (NAV × 설정단위)로 계산한다. 한국거래소 사이트는 자동 수집을 금지해 쓰지 않는다(12/28).
 발행일: KST 12시 전에 돌면 오늘, 뒤면 다음 날(저녁에 돌아 다음 아침 호가 읽음).
 공개 저장소에는 결과를 두지 않는다(ETF·운용사·종목 이름은 비공개 원장에만).
 """
@@ -84,33 +84,29 @@ def home_rows(code, day):
 
 
 def next_rows(code, day):
-    """홈페이지와 집 파일에 그날 표가 없을 때의 다음 길: FunETF(비중 있음) → 거래소(비중 없음). 행은 site_grid 모양, 둘 다 없으면 [].
+    """홈페이지와 집 파일에 그날 표가 없을 때의 다음 길: FunETF(운용사 비중) → ETFro(비중 계산). 행은 site_grid 모양, 둘 다 없으면 [].
 
-    두 곳이 함께 답하면 종목과 수량을 견줘 PROBE에 남기고, 어긋나면 원본인 거래소를 쓴다."""
+    두 곳이 함께 답하면 종목 수와 수량을 견줘 PROBE에 남긴다. 어긋나면 날짜를 정해 받는 FunETF를 쓴다."""
     import registry as REG
     import sources as SRC
-    i, d, why, f, k, cu = REG.isin(code), day.replace('-', ''), [], [], [], None
+    d, why, f, k = day.replace('-', ''), [], [], []
     try:
-        f = SRC.funetf_pdf(i, d)
+        f = SRC.funetf_pdf(REG.isin(code), d)
         why.append('FunETF %d행' % len(f))
     except Exception as e:   # 한 길이 막혀도 다음 길로
         why.append('FunETF 실패(%s)' % (str(e)[:40] or type(e).__name__))
     try:
-        k, cu = SRC.krx_pdf(i, d)
-        why.append('거래소 %d행' % len(k))
+        k = SRC.etfro_pdf(code, d)
+        why.append('ETFro %d행' % len(k))
     except Exception as e:
-        why.append('거래소 실패(%s)' % (str(e)[:40] or type(e).__name__))
+        why.append('ETFro 실패(%s)' % (str(e)[:40] or type(e).__name__))
     if f and k:
-        qf = {r['i']: r['q'] for r in f if r['i'] and not r['i'].startswith('KRD')}
-        qk = {r['i']: r['q'] for r in k if r['i'] and not r['i'].startswith('KRD')}
-        same = set(qf) == set(qk) and all(abs((qf[x] or 0) - (qk[x] or 0)) <= 0.51 for x in qk)
-        why.append('서로 같음' if same else '서로 다름')
-        if not same:
-            f = []
-    rows, src = (f, 'funetf') if f else (k, 'krx')
+        qf, qk = (sorted(r['q'] or 0 for r in x if not (r['i'] or '').startswith('KRD') and '현금' not in r['n']) for x in (f, k))
+        why.append('서로 같음' if len(qf) == len(qk) and all(abs(a - b) <= 0.51 for a, b in zip(qf, qk)) else '서로 다름')
+    rows, src = (f, 'funetf') if f else (k, 'etfro')
     next_rows.last = ' · '.join(why)
-    return [dict(TRD_DT=day, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], ISIN=r['i'], SRC=src,
-                 CU_KRW=cu if src == 'krx' else None) for r in rows if (r['q'] or r['w'])]
+    return [dict(TRD_DT=day, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], ISIN=r['i'], SRC=src)
+            for r in rows if (r['q'] or r['w'])]
 
 
 next_rows.last = ''
@@ -246,7 +242,7 @@ def collect(out, day):
     orig_grid = C.site_grid
 
     def site_grid(code, d):
-        """홈페이지 → 집 컴퓨터 파일 → FunETF → 거래소 → (빈 목록이면 collect가 WiseReport). 하루 앞 표는 뒤의 길에 그날 표가 없을 때만 쓴다."""
+        """홈페이지 → 집 컴퓨터 파일 → FunETF → ETFro → (빈 목록이면 collect가 WiseReport). 하루 앞 표는 뒤의 길에 그날 표가 없을 때만 쓴다."""
         g = first_grid(code, d)
         if g and g[0].get('TRD_DT') == d:
             return g
@@ -326,8 +322,9 @@ def snapshot(folder):
     return snap
 
 
-SRC_RANK = {'site': 3, 'funetf': 2, 'krx': 1}   # 같은 날이면 높은 원천이 남는다(WiseReport 0)
-SAME_DAY = ('site', 'funetf', 'krx')          # 그날 표를 주는 원천 — 수량이 서로 같아 비교할 수 있다
+SRC_RANK = {'site': 3, 'funetf': 2, 'etfro': 1, 'krx': 1}   # 같은 날이면 높은 원천이 남는다(WiseReport 0)
+CALC = ('etfro', 'krx')                       # 비중을 우리가 계산한 원천. krx는 12/28 하루치에만 남아 있다(거래소가 자동 수집을 금지해 더는 받지 않음)
+SAME_DAY = ('site', 'funetf', 'etfro', 'krx')          # 그날 표를 주는 원천 — 수량이 서로 같아 비교할 수 있다
 
 
 def update_state(state, snap, today):
@@ -370,7 +367,7 @@ def compare(state, ed=''):
         ok = bool(prev and cur.get('date') and prev.get('date') and prev['date'] == prev_bday(cur['date']))
         why = '앞 보유 없음' if not prev else ('앞 거래일(%s) 보유 빠짐' % prev_bday(cur['date']))
         same = prev and prev.get('src') in SAME_DAY and cur.get('src') in SAME_DAY
-        mixed = bool(ok and same and (prev['src'] == 'krx') != (cur['src'] == 'krx'))
+        mixed = bool(ok and same and (prev['src'] in CALC) != (cur['src'] in CALC))
         if ok and not same and prev.get('src') and cur.get('src') and prev['src'] != cur['src']:
             # 홈페이지(티커·운용사 비중)와 WiseReport(이름 맞춤·계산 비중)는 같은 보유도 다르게 나와 거짓 변화가 생긴다(12/2 확인)
             ok, why = False, '원천 바뀜(%s→%s) — 이날은 비교하지 않음' % (prev['src'], cur['src'])
@@ -399,7 +396,7 @@ def compare(state, ed=''):
                 votes[t][house] += 1
                 continue
             pq, pw = P[t][0] * k, P[t][1]
-            if w is not None and pw is not None and not mixed:   # 거래소 비중은 계산값이라 홈페이지 비중과 견주지 않는다(수량은 견줌)
+            if w is not None and pw is not None and not mixed:   # 계산한 비중은 홈페이지 비중과 견주지 않는다(수량은 견줌)
                 if w - pw >= WSTEP:
                     up.append(dict(ticker=t, name=nm, etf=etf, house=house, w_prev=pw, w_now=w, late=late))
                 elif w - pw <= -WSTEP:
@@ -567,7 +564,7 @@ def main():
                nocmp=r['nocmp'], dropped=dropped, etf_dates=r['dates'], site_probe=probe, newcomers=NEWCOMERS,
                made_at=now.strftime('%Y-%m-%d %H:%M KST'),
                note='국내 상장 주식형 액티브 ETF(미국 관련) 중 전략 주식만, 미국 주식만. 비교는 ETF마다 바로 앞 한국 거래일 보유 대비'
-                    '(앞 거래일 보유가 빠진 ETF는 비교하지 않고 nocmp에). 보유는 운용사 홈페이지 그날 자료가 먼저, 없거나 늦으면 FunETF, 한국거래소(krx, 비중은 계산값) 그날 자료, 그것도 없을 때만 '
+                    '(앞 거래일 보유가 빠진 ETF는 비교하지 않고 nocmp에). 보유는 운용사 홈페이지 그날 자료가 먼저, 없거나 늦으면 FunETF, ETFro(KG제로인, 비중은 계산값) 그날 자료, 그것도 없을 때만 '
                     'WiseReport(하루 늦음 — late, 행마다 late 표시). 매수·매도 권유 아님.')
     json.dump(res, open(of, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(res['headline'])
