@@ -423,25 +423,7 @@ FETCH = {'TIME': time_pdf, 'ACE': ace_pdf, 'KODEX': kodex_pdf, 'KoAct': koact_pd
          'SOL': sol_pdf, 'HANARO': hanaro_pdf, '에셋플러스': assetplus_pdf, 'PLUS': plus_pdf, '마이티': mighty_pdf}
 
 
-# ── FunETF — 모든 집의 다음 길(비중까지 줌) ─────────────────────────
-def funetf_pdf(isin_, d):
-    """공개 JSON, 로그인 없음. 서울 서버에서만 닿는다(해외 IP는 403). 날짜는 거래소와 같다. 반환 행 목록, 표가 아직 없으면 []."""
-    j = json.loads(http('https://www.funetf.co.kr/api/public/product/view/etfpdf?itemId=%s&etfPdfYmd=%s' % (isin_, d),
-                        headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'}, timeout=25).decode('utf-8', 'replace') or '[]')
-    arr = j if isinstance(j, list) else (j.get('data') or [])
-    out = []
-    for x in arr:
-        c = str(x.get('grpItmNo') or x.get('ticker') or '').strip()
-        if not c or c.startswith('CASH'):
-            continue
-        n = str(x.get('citmNm') or x.get('ticker') or c)
-        segs = [s.strip() for s in n.split('/') if re.search('[A-Za-z]', s) and not re.search('[가-힣]', s)]   # '엔비디아/NVIDIA Corp' → 영문
-        n = n if not re.search('[가-힣]', n) else (max(segs, key=len) if segs else n)
-        out.append(row(c, n, c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', fnum(x.get('icuStkc')), fnum(x.get('evAmt')), fnum(x.get('evP'))))
-    return out
-
-
-# ── ETFro(KG제로인) — FunETF 다음 길 ──────────────────────────────
+# ── ETFro(KG제로인) — 모든 집의 다음 길 ──────────────────────────────
 ETFRO_EX = {'홍콩': 'HK', '도쿄': 'JP', '선전': 'C2', '상하이': 'C1', '프랑스': 'FP', '영국': 'LN', '독일': 'GY', '스위스': 'SW', '호주': 'AU',
             '싱가포르': 'SP', '이탈리아': 'IM', '스웨덴': 'SS', '네덜란드': 'NA', '스페인': 'SM', '대만': 'TT', '캐나다': 'CN'}
 
