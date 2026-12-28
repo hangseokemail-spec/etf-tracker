@@ -27,18 +27,20 @@ def run(base, day, house='HANARO'):
 
 
 ok = 0
-# 1) 사이트 기준일 = 그날 → 그날로
-g = run('2026.12.10', '2026-12-10'); assert g and g[0]['TRD_DT'] == '2026-12-10', g; assert 'baseDate=2026.12.10' in calls[-1]; ok += 1
-# 2) 사이트 기준일 = 바로 앞 거래일 → 하루 앞 기준일로 받음(예전엔 빈 목록)
-g = run('2026.12.09', '2026-12-10'); assert g and g[0]['TRD_DT'] == '2026-12-09' and g[0]['SRC'] == 'site', g; assert 'baseDate=2026.12.09' in calls[-1]; ok += 1
-# 3) 월요일 — 앞 거래일은 금요일
-g = run('2026.12.04', '2026-12-07'); assert g and g[0]['TRD_DT'] == '2026-12-04', g; ok += 1
-# 4) 이틀 넘게 묵음 → 버림(WiseReport로)
-g = run('2026.12.08', '2026-12-10'); assert g == [], g; ok += 1
+# 홈페이지 기준일 + 1일 = 거래일(12/28 거래소 표와 대조). 요청하는 날짜는 거래일 − 1일
+# 1) 그날 표 → 그날로
+g = run('2026.12.09', '2026-12-10'); assert g and g[0]['TRD_DT'] == '2026-12-10', g; assert 'baseDate=2026.12.09' in calls[-1]; ok += 1
+# 2) 바로 앞 거래일 표 → 하루 앞 날짜로 받음
+g = run('2026.12.08', '2026-12-10'); assert g and g[0]['TRD_DT'] == '2026-12-09' and g[0]['SRC'] == 'site', g; assert 'baseDate=2026.12.08' in calls[-1]; ok += 1
+# 3) 월요일 표는 기준일이 일요일(12/28에 본 꼴), 앞 거래일은 금요일
+g = run('2026.12.06', '2026-12-07'); assert g and g[0]['TRD_DT'] == '2026-12-07', g
+g = run('2026.12.03', '2026-12-07'); assert g and g[0]['TRD_DT'] == '2026-12-04', g; ok += 1
+# 4) 이틀 넘게 묵음 → 버림(다음 길로)
+g = run('2026.12.07', '2026-12-10'); assert g == [], g; ok += 1
 # 5) 휴장일 건너뛰기
-C.KR_CLOSED.add('2026-12-09'); g = run('2026.12.08', '2026-12-10'); assert g and g[0]['TRD_DT'] == '2026-12-08', g; C.KR_CLOSED.clear(); ok += 1
-# 6) 허락 안 한 집은 예전처럼 버림
-C.SITE_LATE_OK.discard('PLUS'); g = run('2026.12.09', '2026-12-10', house='PLUS'); assert g == [], g; ok += 1
+C.KR_CLOSED.add('2026-12-09'); g = run('2026.12.07', '2026-12-10'); assert g and g[0]['TRD_DT'] == '2026-12-08', g; C.KR_CLOSED.clear(); ok += 1
+# 6) 허락 안 한 집은 버림
+C.SITE_LATE_OK.discard('PLUS'); g = run('2026.12.08', '2026-12-10', house='PLUS'); assert g == [], g; ok += 1
 # 7) 기준일 없음 → 빈 목록
 fake_http.base = ''
 S.http = lambda url, *a, **k: b'<html></html>'

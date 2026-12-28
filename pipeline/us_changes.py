@@ -23,6 +23,8 @@
   비공개 원장 snap/etf/home/<집>-<YYYYMMDD>.json 으로 올린다(형식 = inbox.py 원본 형식
   {"house": "RISE", "etfs": {"<코드>": {"days": {"YYYYMMDD": [[키, CU당수량, 비중%, 평가금액]]}, "names": {키: 이름}}}}).
   서버는 그 집 홈페이지를 먼저 시도하고, 실패하거나 비면 조용히 이 파일을 홈페이지 원천(src=site)으로 쓴다(site_probe에 '집 컴퓨터 N행').
+다음 길(12/28 석스님 "방법을 찾아"): 홈페이지와 집 파일에 그날 표가 없으면 FunETF → 한국거래소 PDF 순서로 받는다(로그인 없음, 모든 ETF).
+  둘 다 답하면 수량을 견준다. 둘 다 없을 때만 WiseReport로 간다. 거래소는 해외 주식 비중을 주지 않아 종목 마스터 가격으로 계산한다.
 발행일: KST 12시 전에 돌면 오늘, 뒤면 다음 날(저녁에 돌아 다음 아침 호가 읽음).
 공개 저장소에는 결과를 두지 않는다(ETF·운용사·종목 이름은 비공개 원장에만).
 """
@@ -79,6 +81,41 @@ def home_rows(code, day):
         if out:
             return out
     return []
+
+
+def next_rows(code, day):
+    """홈페이지와 집 파일에 그날 표가 없을 때의 다음 길: FunETF(비중 있음) → 거래소(비중 없음). 행은 site_grid 모양, 둘 다 없으면 [].
+
+    두 곳이 함께 답하면 종목과 수량을 견줘 PROBE에 남기고, 어긋나면 원본인 거래소를 쓴다."""
+    import registry as REG
+    import sources as SRC
+    i, d, why, f, k, cu = REG.isin(code), day.replace('-', ''), [], [], [], None
+    try:
+        f = SRC.funetf_pdf(i, d)
+        why.append('FunETF %d행' % len(f))
+    except Exception as e:   # 한 길이 막혀도 다음 길로
+        why.append('FunETF 실패(%s)' % (str(e)[:40] or type(e).__name__))
+    try:
+        k, cu = SRC.krx_pdf(i, d)
+        why.append('거래소 %d행' % len(k))
+    except Exception as e:
+        why.append('거래소 실패(%s)' % (str(e)[:40] or type(e).__name__))
+    if f and k:
+        qf = {r['i']: r['q'] for r in f if r['i'] and not r['i'].startswith('KRD')}
+        qk = {r['i']: r['q'] for r in k if r['i'] and not r['i'].startswith('KRD')}
+        same = set(qf) == set(qk) and all(abs((qf[x] or 0) - (qk[x] or 0)) <= 0.51 for x in qk)
+        why.append('서로 같음' if same else '서로 다름')
+        if not same:
+            f = []
+    rows, src = (f, 'funetf') if f else (k, 'krx')
+    next_rows.last = ' · '.join(why)
+    return [dict(TRD_DT=day, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], ISIN=r['i'], SRC=src,
+                 CU_KRW=cu if src == 'krx' else None) for r in rows if (r['q'] or r['w'])]
+
+
+next_rows.last = ''
+# NH-Amundi 홈페이지는 robots.txt가 /api/ 자동 수집을 막는다(12/28 확인) → 홈페이지를 부르지 않고 다음 길로 받는다.
+NO_SITE = ('HANARO',)
 
 
 def holdings_day(now):
@@ -209,10 +246,24 @@ def collect(out, day):
     orig_grid = C.site_grid
 
     def site_grid(code, d):
+        """홈페이지 → 집 컴퓨터 파일 → FunETF → 거래소 → (빈 목록이면 collect가 WiseReport). 하루 앞 표는 뒤의 길에 그날 표가 없을 때만 쓴다."""
+        g = first_grid(code, d)
+        if g and g[0].get('TRD_DT') == d:
+            return g
+        late = home_rows(code, d) if g else []
+        if late:
+            PROBE[code] = '집 컴퓨터 그날 %d행(홈페이지는 %s)' % (len(late), g[0]['TRD_DT'])
+            return late
+        k = next_rows(code, d)
+        why = PROBE.get(code) or ''
+        PROBE[code] = ('다음 길 그날 %d행 [%s] (%s)' % (len(k), next_rows.last, why)) if k else ('%s / %s' % (why, next_rows.last))
+        return k or g
+
+    def first_grid(code, d):
         h, _ = source_of(code)
-        if not h:
-            g = home_rows(code, d)
-            PROBE[code] = ('집 컴퓨터 그날 %d행' % len(g)) if g else '홈페이지 원천 없음(%s)' % (brand.get(code) or '?')
+        if not h or h in NO_SITE:
+            g = home_rows(code, d) if h not in NO_SITE else []   # HANARO 집 파일은 날짜가 하루 이르게 적혀 있어 쓰지 않는다
+            PROBE[code] = ('집 컴퓨터 그날 %d행' % len(g)) if g else '홈페이지 안 씀(%s)' % (brand.get(code) or '?')
             return g
         fetch.last = ''
         g = orig_grid(code, d)
@@ -275,6 +326,10 @@ def snapshot(folder):
     return snap
 
 
+SRC_RANK = {'site': 3, 'funetf': 2, 'krx': 1}   # 같은 날이면 높은 원천이 남는다(WiseReport 0)
+SAME_DAY = ('site', 'funetf', 'krx')          # 그날 표를 주는 원천 — 수량이 서로 같아 비교할 수 있다
+
+
 def update_state(state, snap, today):
     """snap을 state에 넣고, 사흘 넘게 안 들어온 ETF(수집 범위에서 빠짐 — 예: 11/30 미국 비중 50% 규칙)는 state에서 뺀다."""
     dropped = []
@@ -290,7 +345,7 @@ def update_state(state, snap, today):
             e['prev'] = cur
         elif cur and s['date'] and cur.get('date') and s['date'] < cur['date']:
             continue   # 더 옛날 자료가 들어오면 무시
-        elif cur and s['date'] == cur.get('date') and cur.get('src') == 'site' and s.get('src') != 'site':
+        elif cur and s['date'] == cur.get('date') and SRC_RANK.get(cur.get('src'), 0) > SRC_RANK.get(s.get('src'), 0):
             continue   # 같은 날을 홈페이지 원천으로 이미 받았으면 WiseReport로 덮지 않는다(다시 돌 때 홈페이지가 실패해도 — 12/3 O-etf-5)
         e['cur'] = s
         state[code] = e
@@ -314,7 +369,9 @@ def compare(state, ed=''):
         # 비교는 '바로 앞 거래일' 보유와만(O-etf-3). 앞 거래일 보유가 빠졌으면 이틀치가 섞이므로 비교하지 않는다.
         ok = bool(prev and cur.get('date') and prev.get('date') and prev['date'] == prev_bday(cur['date']))
         why = '앞 보유 없음' if not prev else ('앞 거래일(%s) 보유 빠짐' % prev_bday(cur['date']))
-        if ok and prev.get('src') and cur.get('src') and prev['src'] != cur['src']:
+        same = prev and prev.get('src') in SAME_DAY and cur.get('src') in SAME_DAY
+        mixed = bool(ok and same and (prev['src'] == 'krx') != (cur['src'] == 'krx'))
+        if ok and not same and prev.get('src') and cur.get('src') and prev['src'] != cur['src']:
             # 홈페이지(티커·운용사 비중)와 WiseReport(이름 맞춤·계산 비중)는 같은 보유도 다르게 나와 거짓 변화가 생긴다(12/2 확인)
             ok, why = False, '원천 바뀜(%s→%s) — 이날은 비교하지 않음' % (prev['src'], cur['src'])
         rep = e.get('rep') or []
@@ -342,7 +399,7 @@ def compare(state, ed=''):
                 votes[t][house] += 1
                 continue
             pq, pw = P[t][0] * k, P[t][1]
-            if w is not None and pw is not None:
+            if w is not None and pw is not None and not mixed:   # 거래소 비중은 계산값이라 홈페이지 비중과 견주지 않는다(수량은 견줌)
                 if w - pw >= WSTEP:
                     up.append(dict(ticker=t, name=nm, etf=etf, house=house, w_prev=pw, w_now=w, late=late))
                 elif w - pw <= -WSTEP:
@@ -449,7 +506,7 @@ def main():
             ONLY.clear()
             ONLY.update(c for c, e in state.items()
                         if ((e or {}).get('prev') or {}).get('date') == a.prev_date
-                        and ((e or {}).get('prev') or {}).get('src') != 'site' and ((e or {}).get('cur') or {}).get('src') == 'site')
+                        and ((e or {}).get('prev') or {}).get('src') not in SAME_DAY and ((e or {}).get('cur') or {}).get('src') in SAME_DAY)
             if want:
                 ONLY.intersection_update(want)
             print('앞날로 고칠 후보:', len(ONLY), ' '.join(sorted(ONLY)))
@@ -472,8 +529,8 @@ def main():
             for code, sn in snap.items():
                 e = state.get(code) or {}
                 pv, cu = e.get('prev') or {}, e.get('cur') or {}
-                if (sn.get('date') == a.prev_date and sn.get('src') == 'site' and pv.get('date') == a.prev_date
-                        and pv.get('src') != 'site' and cu.get('src') == 'site'):
+                if (sn.get('date') == a.prev_date and sn.get('src') in SAME_DAY and pv.get('date') == a.prev_date
+                        and pv.get('src') not in SAME_DAY and cu.get('src') in SAME_DAY):
                     e['prev'] = sn
                     fixed.append(code)
             print('앞날 보유를 홈페이지 값으로 바꾼 ETF:', len(fixed), ' '.join(sorted(fixed)))
@@ -510,7 +567,7 @@ def main():
                nocmp=r['nocmp'], dropped=dropped, etf_dates=r['dates'], site_probe=probe, newcomers=NEWCOMERS,
                made_at=now.strftime('%Y-%m-%d %H:%M KST'),
                note='국내 상장 주식형 액티브 ETF(미국 관련) 중 전략 주식만, 미국 주식만. 비교는 ETF마다 바로 앞 한국 거래일 보유 대비'
-                    '(앞 거래일 보유가 빠진 ETF는 비교하지 않고 nocmp에). 보유는 운용사 홈페이지 그날 자료가 먼저, 홈페이지 원천이 없거나 실패한 ETF만 '
+                    '(앞 거래일 보유가 빠진 ETF는 비교하지 않고 nocmp에). 보유는 운용사 홈페이지 그날 자료가 먼저, 없거나 늦으면 FunETF, 한국거래소(krx, 비중은 계산값) 그날 자료, 그것도 없을 때만 '
                     'WiseReport(하루 늦음 — late, 행마다 late 표시). 매수·매도 권유 아님.')
     json.dump(res, open(of, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(res['headline'])
