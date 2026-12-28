@@ -286,17 +286,26 @@ def sol_pdf(code, d):
 
 
 # ── NH-Amundi HANARO ──────────────────────────────────────────
+def _shift(d, n):
+    import datetime as dt
+    return (dt.date(int(d[:4]), int(d[4:6]), int(d[6:])) + dt.timedelta(days=n)).strftime('%Y%m%d')
+
+
 def hanaro_pdf(uid, d):
-    """uid: 하나로 펀드 페이지 번호(/fund/<uid>). 보유 목록은 날짜가 없으면 가장 최근 날을 주므로 페이지의 maxBaseDate로 날짜를 확인한다."""
+    """uid: 하나로 펀드 페이지 번호(/fund/<uid>). 보유 목록은 날짜가 없으면 가장 최근 날을 주므로 페이지의 maxBaseDate로 날짜를 확인한다.
+
+    홈페이지 기준일은 거래소 PDF 날짜의 하루 앞(달력일)이다. 12/28에 거래소 표와 대조: 홈페이지 12/21·12/22·12/23·12/27의 수량과
+    원화현금이 거래소 12/22·12/23·12/24·12/28과 원 단위까지 같았다. 그래서 +1일 한 날짜(다른 집과 같은 거래일)로 돌려준다."""
     page = http('https://www.hanaroetf.com/fund/%s' % uid).decode('utf-8', 'replace')
     m = re.search(r'data-target="maxBaseDate"\s+value="(\d{4})\.(\d{2})\.(\d{2})"', page)
-    echo = ''.join(m.groups()) if m else None
+    echo = _shift(''.join(m.groups()), 1) if m else None
     if not echo:
         return None, []
     # 12/10 O-etf-빈4곳: 20:10에 사이트 기준일이 아직 전날이면 예전엔 빈 목록 → WiseReport(하루 늦음)로 넘어가 원천이 날마다 바뀌었다.
     # 이제 사이트의 가장 최근 기준일(echo) 보유를 그대로 받아 echo와 함께 돌려준다. 받을지(하루 앞까지만)는 collect_active_etf.site_grid가 정한다.
     b = echo if echo < d else d
-    html = http('https://www.hanaroetf.com/api/v1/fund/%s/get-fund-holdings-list?baseDate=%s.%s.%s' % (uid, b[:4], b[4:6], b[6:])).decode('utf-8', 'replace')
+    q = _shift(b, -1)
+    html = http('https://www.hanaroetf.com/api/v1/fund/%s/get-fund-holdings-list?baseDate=%s.%s.%s' % (uid, q[:4], q[4:6], q[6:])).decode('utf-8', 'replace')
     out = []
     for r in cells(html):
         if len(r) < 6 or not r[1] or r[1] == 'CASH00000001':
@@ -412,6 +421,58 @@ def mighty_pdf(fund, d):
 FETCH = {'TIME': time_pdf, 'ACE': ace_pdf, 'KODEX': kodex_pdf, 'KoAct': koact_pdf,
          'TIGER': tiger_pdf, 'RISE': rise_pdf, 'KIWOOM': kiwoom_pdf,
          'SOL': sol_pdf, 'HANARO': hanaro_pdf, '에셋플러스': assetplus_pdf, 'PLUS': plus_pdf, '마이티': mighty_pdf}
+
+
+# ── FunETF — 모든 집의 다음 길(비중까지 줌) ─────────────────────────
+def funetf_pdf(isin_, d):
+    """공개 JSON, 로그인 없음. 서울 서버에서만 닿는다(해외 IP는 403). 날짜는 거래소와 같다. 반환 행 목록, 표가 아직 없으면 []."""
+    j = json.loads(http('https://www.funetf.co.kr/api/public/product/view/etfpdf?itemId=%s&etfPdfYmd=%s' % (isin_, d),
+                        headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'}, timeout=25).decode('utf-8', 'replace') or '[]')
+    arr = j if isinstance(j, list) else (j.get('data') or [])
+    out = []
+    for x in arr:
+        c = str(x.get('grpItmNo') or x.get('ticker') or '').strip()
+        if not c or c.startswith('CASH'):
+            continue
+        n = str(x.get('citmNm') or x.get('ticker') or c)
+        segs = [s.strip() for s in n.split('/') if re.search('[A-Za-z]', s) and not re.search('[가-힣]', s)]   # '엔비디아/NVIDIA Corp' → 영문
+        n = n if not re.search('[가-힣]', n) else (max(segs, key=len) if segs else n)
+        out.append(row(c, n, c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', fnum(x.get('icuStkc')), fnum(x.get('evAmt')), fnum(x.get('evP'))))
+    return out
+
+
+# ── 한국거래소 — 모든 집의 다음 길 ────────────────────────────────
+KRX_PAGE = 'https://data.krx.co.kr/contents/MDC/MDI/mdiLoader/index.cmd?menuId=MDC0201030108'
+
+
+def krx_pdf(isin_, d, tries=6, gap=1.5):
+    """정보데이터시스템 [13108] PDF(구성종목). 로그인 없음, 과거 날짜도 줌. 반환 (행 목록, 1CU 설정현금액 원).
+
+    12/28 대조: 국내 액티브 ETF 53개의 12/24·12/28 수량이 운용사 홈페이지와 같은 날짜로 일치. 해외 주식은 금액과 비중이 '-'라 비중은 부르는 쪽이 계산한다.
+    가끔 200으로 에러 페이지를 주므로 쉬고 다시 부른다. 표가 아직 없으면 빈 목록."""
+    last = ''
+    for i in range(tries):
+        t = http('https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd',
+                 data=dict(bld='dbms/MDC/STAT/standard/MDCSTAT05001', locale='ko_KR', isuCd=isin_, trdDd=d, share='1', money='1'),
+                 headers={'Referer': KRX_PAGE}, timeout=25).decode('utf-8', 'replace')
+        try:
+            j = json.loads(t)
+        except ValueError:
+            last = '에러 페이지'
+            time.sleep(gap * (i + 1))
+            continue
+        out, cu = [], None
+        for x in j.get('output') or []:
+            c, n = x.get('COMPST_ISU_CD') or '', x.get('COMPST_ISU_NM') or ''
+            q, v, w = fnum(x.get('COMPST_ISU_CU1_SHRS')), fnum(x.get('COMPST_AMT')), fnum(x.get('COMPST_RTO'))
+            if n == '설정현금액':
+                cu = v
+                continue
+            if '현금' in n or '예금' in n:
+                q = q if q is not None else v
+            out.append(row(c, n, c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', q, v, w))
+        return out, cu
+    raise RuntimeError('거래소 ' + last)
 
 
 def fetch(house, param, d, retries=4):
