@@ -23,7 +23,7 @@
   비공개 원장 snap/etf/home/<집>-<YYYYMMDD>.json 으로 올린다(형식 = inbox.py 원본 형식
   {"house": "RISE", "etfs": {"<코드>": {"days": {"YYYYMMDD": [[키, CU당수량, 비중%, 평가금액]]}, "names": {키: 이름}}}}).
   서버는 그 집 홈페이지를 먼저 시도하고, 실패하거나 비면 조용히 이 파일을 홈페이지 원천(src=site)으로 쓴다(site_probe에 '집 컴퓨터 N행').
-다음 길(12/28 석스님 "방법을 찾아"): 홈페이지와 집 파일에 그날 표가 없으면 FunETF → ETFro(KG제로인) 순서로 받는다(로그인 없음, 모든 ETF).
+다음 길(12/28 석스님 "방법을 찾아"): 홈페이지와 집 파일에 그날 표가 없으면 ETFro(KG제로인)에서 받는다(로그인 없음, 모든 ETF).
   둘 다 답하면 수량을 견준다. 둘 다 없을 때만 WiseReport로 간다. ETFro 비중은 평가금액 ÷ (NAV × 설정단위)로 계산한다. 한국거래소 사이트는 자동 수집을 금지해 쓰지 않는다(12/28).
 발행일: KST 12시 전에 돌면 오늘, 뒤면 다음 날(저녁에 돌아 다음 아침 호가 읽음).
 공개 저장소에는 결과를 두지 않는다(ETF·운용사·종목 이름은 비공개 원장에만).
@@ -84,29 +84,18 @@ def home_rows(code, day):
 
 
 def next_rows(code, day):
-    """홈페이지와 집 파일에 그날 표가 없을 때의 다음 길: FunETF(운용사 비중) → ETFro(비중 계산). 행은 site_grid 모양, 둘 다 없으면 [].
+    """홈페이지와 집 파일에 그날 표가 없을 때의 다음 길: ETFro(비중 계산). 행은 site_grid 모양, 없으면 [].
 
-    두 곳이 함께 답하면 종목 수와 수량을 견줘 PROBE에 남긴다. 어긋나면 날짜를 정해 받는 FunETF를 쓴다."""
-    import registry as REG
+    FunETF와 한국거래소는 자동 접근을 막으므로 부르지 않는다(CLAUDE.md 2절)."""
     import sources as SRC
-    d, why, f, k = day.replace('-', ''), [], [], []
+    k = []
     try:
-        f = SRC.funetf_pdf(REG.isin(code), d)
-        why.append('FunETF %d행' % len(f))
-    except Exception as e:   # 한 길이 막혀도 다음 길로
-        why.append('FunETF 실패(%s)' % (str(e)[:40] or type(e).__name__))
-    try:
-        k = SRC.etfro_pdf(code, d)
-        why.append('ETFro %d행' % len(k))
+        k = SRC.etfro_pdf(code, day.replace('-', ''))
+        next_rows.last = 'ETFro %d행' % len(k)
     except Exception as e:
-        why.append('ETFro 실패(%s)' % (str(e)[:40] or type(e).__name__))
-    if f and k:
-        qf, qk = (sorted(r['q'] or 0 for r in x if not (r['i'] or '').startswith('KRD') and '현금' not in r['n']) for x in (f, k))
-        why.append('서로 같음' if len(qf) == len(qk) and all(abs(a - b) <= 0.51 for a, b in zip(qf, qk)) else '서로 다름')
-    rows, src = (f, 'funetf') if f else (k, 'etfro')
-    next_rows.last = ' · '.join(why)
-    return [dict(TRD_DT=day, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], ISIN=r['i'], SRC=src)
-            for r in rows if (r['q'] or r['w'])]
+        next_rows.last = 'ETFro 실패(%s)' % (str(e)[:40] or type(e).__name__)
+    return [dict(TRD_DT=day, AGMT_STK_CNT=r['q'] or 0, STK_NM_KOR=r['n'] or r['k'], ETF_WEIGHT=r['w'], TICKER=r['k'], ISIN=r['i'], SRC='etfro')
+            for r in k if (r['q'] or r['w'])]
 
 
 next_rows.last = ''
@@ -242,7 +231,7 @@ def collect(out, day):
     orig_grid = C.site_grid
 
     def site_grid(code, d):
-        """홈페이지 → 집 컴퓨터 파일 → FunETF → ETFro → (빈 목록이면 collect가 WiseReport). 하루 앞 표는 뒤의 길에 그날 표가 없을 때만 쓴다."""
+        """홈페이지 → 집 컴퓨터 파일 → ETFro → (빈 목록이면 collect가 WiseReport). 하루 앞 표는 뒤의 길에 그날 표가 없을 때만 쓴다."""
         g = first_grid(code, d)
         if g and g[0].get('TRD_DT') == d:
             return g
@@ -608,7 +597,7 @@ def main():
                nocmp=r['nocmp'], dropped=dropped, etf_dates=r['dates'], site_probe=probe, newcomers=NEWCOMERS,
                made_at=now.strftime('%Y-%m-%d %H:%M KST'),
                note='국내 상장 주식형 액티브 ETF(미국 관련) 중 전략 주식만, 미국 주식만. 비교는 ETF마다 바로 앞 한국 거래일 보유 대비'
-                    '(앞 거래일 보유가 빠진 ETF는 비교하지 않고 nocmp에). 보유는 운용사 홈페이지 그날 자료가 먼저, 없거나 늦으면 FunETF, ETFro(KG제로인, 비중은 계산값) 그날 자료, 그것도 없을 때만 '
+                    '(앞 거래일 보유가 빠진 ETF는 비교하지 않고 nocmp에). 보유는 운용사 홈페이지 그날 자료가 먼저, 없거나 늦으면 ETFro(KG제로인, 비중은 계산값) 그날 자료, 그것도 없을 때만 '
                     'WiseReport(하루 늦음 — late, 행마다 late 표시). 매수·매도 권유 아님.')
     json.dump(res, open(of, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(res['headline'])
