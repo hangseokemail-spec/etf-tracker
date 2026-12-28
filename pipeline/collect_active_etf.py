@@ -189,7 +189,8 @@ def cls(s):
     m = re.search(r'(?:-|\s)CL(?:ASS)?\s*([A-C])\b', s.upper()); return m.group(1) if m else None
 def tm(a, b): return a == b or (len(a) >= 3 and len(b) >= 3 and (a.startswith(b) or b.startswith(a)))
 _IM = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'isin_map.json'), encoding='utf-8'))
-ISIN_MAP, NO_PRICE = _IM['map'], set(_IM['noprice'])
+ISIN_MAP = _IM['map']
+LOCAL_TICK = re.compile(r' [A-Z][A-Z0-9]$')   # ETFro 표의 미국 밖 상장('9880 HK')
 LOCAL_ISIN = re.compile(r'^(JP|CN|HK|TW|DE|FR|IT|ES|SE|NO|DK|FI|AT|PT|AU|NZ|IN|BR|MX)[A-Z0-9]{9}\d$')
 
 
@@ -216,11 +217,11 @@ class Matcher:
             s -= {'NYS': 0, 'NAS': 0.005, 'AMS': 0.01}.get(x['exch'], 0.02)
             if s > bs: bs, bm = s, x
         return bm, bs
-    def match(self, name, ticker=None):
-        if ticker in ISIN_MAP and name not in self.over:   # FunETF·거래소 표는 ISIN을 준다
+    def match(self, name, ticker=None, src=None):
+        if ticker in ISIN_MAP and name not in self.over:   # FunETF 표는 ISIN을 준다
             x = self.tick.get(ISIN_MAP[ticker])
             return (('ETF' if x['stype'] == '3' else 'STOCK'), x, 'isin') if x else ('NON_US', None, 'isin')
-        if ticker and LOCAL_ISIN.match(ticker) and name not in self.over:   # 자국 상장 보통주가 이름이 비슷한 미국 종목으로 잘못 맞는 것 막기
+        if ticker and (LOCAL_ISIN.match(ticker) or src == 'etfro' and LOCAL_TICK.search(ticker)) and name not in self.over:   # 자국 상장 보통주가 이름이 비슷한 미국 종목으로 잘못 맞는 것 막기
             return 'NON_US', None, 'isin'
         if ticker and ticker in self.tick and name not in self.over:   # 운용사 PDF는 티커를 준다
             x = self.tick[ticker]
@@ -295,7 +296,7 @@ def main():
                 if tk: sec[tk] = dict(ticker=tk, exchange='KRX', name_en='', name_kr=nm, instrument=kd, price_usd_master=None)
             g = []
         for k_, x in enumerate(g):
-            nm = x['STK_NM_KOR']; kd, mx, conf = M.match(nm, x.get('TICKER')); price = None
+            nm = x['STK_NM_KOR']; kd, mx, conf = M.match(nm, x.get('TICKER'), x.get('SRC')); price = None
             if kd in ('STOCK', 'ETF') and mx and mx['price']: price = mx['price']
             if kd == 'KR_FUND':
                 it = byname.get(nm); kd = 'KR_ETF' if it else 'KR_OTHER'
@@ -312,16 +313,12 @@ def main():
         implied = tot / navps if navps else 0
         cu = next((c for c in [10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000] if c >= 0.95 * implied), None) if e['region'] == '해외' else None
         for r in rows:
-            if g and g[0].get('SRC') == 'krx' and (g[r['seq'] - 1].get('ISIN') in NO_PRICE):
-                continue   # 본토 주식 수에 ADR 가격을 곱하게 되는 종목 — 비중을 비워 둔다
-            if r['value_usd_per_cu'] and g and g[0].get('CU_KRW'):   # 거래소 표: 1CU 설정현금액을 알아 좌수를 어림하지 않는다
-                r['weight_pct'] = round(r['value_usd_per_cu'] * fx / g[0]['CU_KRW'] * 100, 3)
-            elif r['value_usd_per_cu'] and cu: r['weight_pct'] = round(r['value_usd_per_cu'] / (navps * cu) * 100, 3)
-        if g and g[0].get('SRC') in ('site', 'funetf', 'krx'):   # 운용사 PDF는 비중을 직접 준다 → 그 값을 쓴다(계산값보다 정확)
+            if r['value_usd_per_cu'] and cu: r['weight_pct'] = round(r['value_usd_per_cu'] / (navps * cu) * 100, 3)
+        if g and g[0].get('SRC') in ('site', 'funetf', 'etfro'):   # 운용사 PDF는 비중을 직접 준다 → 그 값을 쓴다(계산값보다 정확)
             for r, x in zip(rows, g):
                 if x.get('ETF_WEIGHT') is not None: r['weight_pct'] = x['ETF_WEIGHT']
         ctry = {}
-        if e['region'] == '해외' and g and g[0].get('SRC') in ('site', 'funetf', 'krx'):   # 원천(홈페이지 PDF) 전체 보유가 있을 때만 — WiseReport는 미국 밖 종목 이름만 줘서 나라를 못 앎
+        if e['region'] == '해외' and g and g[0].get('SRC') in ('site', 'funetf', 'etfro'):   # 원천(홈페이지 PDF) 전체 보유가 있을 때만 — WiseReport는 미국 밖 종목 이름만 줘서 나라를 못 앎
             for r, x in zip(rows, g):
                 c = ctry_of(r, x)
                 if c and r['weight_pct']:

@@ -294,7 +294,7 @@ def _shift(d, n):
 def hanaro_pdf(uid, d):
     """uid: 하나로 펀드 페이지 번호(/fund/<uid>). 보유 목록은 날짜가 없으면 가장 최근 날을 주므로 페이지의 maxBaseDate로 날짜를 확인한다.
 
-    홈페이지 기준일은 거래소 PDF 날짜의 하루 앞(달력일)이다. 12/28에 거래소 표와 대조: 홈페이지 12/21·12/22·12/23·12/27의 수량과
+    홈페이지 기준일은 거래소 PDF 날짜의 하루 앞(달력일)이다. 12/28에 거래소 표와 한 번 대조: 홈페이지 12/21·12/22·12/23·12/27의 수량과
     원화현금이 거래소 12/22·12/23·12/24·12/28과 원 단위까지 같았다. 그래서 +1일 한 날짜(다른 집과 같은 거래일)로 돌려준다."""
     page = http('https://www.hanaroetf.com/fund/%s' % uid).decode('utf-8', 'replace')
     m = re.search(r'data-target="maxBaseDate"\s+value="(\d{4})\.(\d{2})\.(\d{2})"', page)
@@ -441,38 +441,30 @@ def funetf_pdf(isin_, d):
     return out
 
 
-# ── 한국거래소 — 모든 집의 다음 길 ────────────────────────────────
-KRX_PAGE = 'https://data.krx.co.kr/contents/MDC/MDI/mdiLoader/index.cmd?menuId=MDC0201030108'
+# ── ETFro(KG제로인) — FunETF 다음 길 ──────────────────────────────
+ETFRO_EX = {'홍콩': 'HK', '도쿄': 'JP', '선전': 'C2', '상하이': 'C1', '프랑스': 'FP', '영국': 'LN', '독일': 'GY', '스위스': 'SW', '호주': 'AU',
+            '싱가포르': 'SP', '이탈리아': 'IM', '스웨덴': 'SS', '네덜란드': 'NA', '스페인': 'SM', '대만': 'TT', '캐나다': 'CN'}
 
 
-def krx_pdf(isin_, d, tries=6, gap=1.5):
-    """정보데이터시스템 [13108] PDF(구성종목). 로그인 없음, 과거 날짜도 줌. 반환 (행 목록, 1CU 설정현금액 원).
+def etfro_pdf(code, d):
+    """공개 JSON, 로그인 없음. robots.txt가 수집을 환영하고 출처 표기를 부탁한다(12/28 확인). 국내 ETF 모두, 가장 최근 거래일 표만 준다.
 
-    12/28 대조: 국내 액티브 ETF 53개의 12/24·12/28 수량이 운용사 홈페이지와 같은 날짜로 일치. 해외 주식은 금액과 비중이 '-'라 비중은 부르는 쪽이 계산한다.
-    가끔 200으로 에러 페이지를 주므로 쉬고 다시 부른다. 표가 아직 없으면 빈 목록."""
-    last = ''
-    for i in range(tries):
-        t = http('https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd',
-                 data=dict(bld='dbms/MDC/STAT/standard/MDCSTAT05001', locale='ko_KR', isuCd=isin_, trdDd=d, share='1', money='1'),
-                 headers={'Referer': KRX_PAGE}, timeout=25).decode('utf-8', 'replace')
-        try:
-            j = json.loads(t)
-        except ValueError:
-            last = '에러 페이지'
-            time.sleep(gap * (i + 1))
-            continue
-        out, cu = [], None
-        for x in j.get('output') or []:
-            c, n = x.get('COMPST_ISU_CD') or '', x.get('COMPST_ISU_NM') or ''
-            q, v, w = fnum(x.get('COMPST_ISU_CU1_SHRS')), fnum(x.get('COMPST_AMT')), fnum(x.get('COMPST_RTO'))
-            if n == '설정현금액':
-                cu = v
-                continue
-            if '현금' in n or '예금' in n:
-                q = q if q is not None else v
-            out.append(row(c, n, c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else '', q, v, w))
-        return out, cu
-    raise RuntimeError('거래소 ' + last)
+    12/28 대조: 앞서 채운 셋(HANARO 2, SKY 1)의 미국 종목 수량이 모두 같음. 기준일이 d가 아니면 빈 목록. 현금 줄은 없다.
+    비중은 그쪽 값이 현금을 뺀 것이라 쓰지 않고, 평가금액 ÷ (NAV × 설정단위)로 계산한다. 미국 밖 상장은 'code 나라' 꼴로 돌려준다."""
+    j = json.loads(http('https://etfro.com/etf/%s.json' % code, headers={'User-Agent': 'seoks-etf/1', 'Accept': 'application/json'}, timeout=25).decode('utf-8', 'replace'))
+    h, q = j.get('holdings') or {}, j.get('quote') or {}
+    if str(h.get('as_of') or '') != d:
+        return []
+    cu = (fnum(q.get('nav')) or 0) * (fnum(q.get('cu_unit')) or 0)
+    out = []
+    for x in h.get('items') or []:
+        c, m = str(x.get('code') or '').strip(), str(x.get('market') or '')
+        isin_ = c if re.match(r'^[A-Z]{2}[A-Z0-9]{9}\d$', c) else ''
+        ex = next((v for k, v in ETFRO_EX.items() if k in m), None)
+        v = fnum(x.get('evaluation_price'))
+        k = isin_ or (c + ' ' + ex if ex else c.replace('.', '/') if '해외' in m else c)      # 미국 종목 마스터는 BRK/B로 적는다
+        out.append(row(k, x.get('name') or c, isin_, fnum(x.get('unit1_cu_stocks')), v, round(v / cu * 100, 3) if v and cu else None))
+    return out
 
 
 def fetch(house, param, d, retries=4):
